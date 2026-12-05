@@ -1,0 +1,12 @@
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+This project is licensed under GPL-3.0-only.
+
+The full license text is available at:
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+SPDX-License-Identifier: GPL-3.0-only
+
+Third-party components and references retain their own licenses;
+see docs/技术说明.md and the upstream projects listed in README.md.

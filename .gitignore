@@ -1,0 +1,8 @@
+build/*.so
+build/lut_load
+build/*.bin
+build/*.err
+*.o
+*.pyc
+__pycache__/
+.DS_Store

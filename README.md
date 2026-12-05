@@ -1,0 +1,125 @@
+# A7C LOOK — 索尼 ILCE-7C 自定义滤镜与快门声
+
+在索尼 A7C（ILCE-7C，固件 2.03）上实现的**自定义 LUT 滤镜**与**快门声音效**，全部运行在内存中，不修改固件、不写入持久化分区。
+
+## 组成
+
+| 模块            | 产物           | 作用                                     |
+| ------------- | ------------ | -------------------------------------- |
+| **LOOK 滤镜浮层** | `look.so`    | 三页签界面：滤镜选择（18 档内置 + SD 导入）、六项微调、SD 卡导入 |
+| **音效菜单**      | `menusfx.so` | 音效菜单第 2 行「LOOK滤镜」入口，同时提供自定义快门声         |
+| **LUT 灌入器**   | `lut_load`   | 独立静态 ELF，把 `.bin` 滤镜包写入内核模块            |
+
+## 编译
+
+需要 [zig](https://ziglang.org/)（或任何能产 `arm-linux-gnueabihf` 的交叉编译器）：
+
+```sh
+# 默认用 PATH 里的 zig；不在 PATH 就指定
+export CC="/path/to/zig cc"
+
+sh build/build_look.sh        # → build/look.so
+sh build/build_menusfx.sh     # → build/menusfx.so
+sh build/build_lut_load.sh    # → build/lut_load
+```
+
+**浮点 ABI 不能混**：
+
+- `look.so` 和 `lut_load` 是 **hard-float**（`0x5000400`）
+- `menusfx.so` 是 **soft-float**（`0x5000200`）
+
+两个 `.so` 是独立加载的，所以可以不同；但各自编译参数不能改，改了会得到 ABI 不匹配的产物，加载即崩。
+
+## 安装
+
+**最简单的方式：把 [`INSTALL.md`](INSTALL.md) 整段交给 AI Agent**，它会检查环境、执行安装、验证结果。
+
+手动安装（三步）：
+
+```sh
+pip install pyusb libusb-package
+
+python tools/verify.py            # 先确认固件是 2.03
+python tools/install.py           # 一键装完三步
+python tools/verify.py            # 验证
+```
+
+装完：长按 MENU 约 1 秒 → 音效菜单 → 第 2 行「LOOK滤镜」。「微调」页面中的六项数值可点击整行的左右位置进行加减 
+
+卸载：`python tools/rollback.py --hard`（彻底恢复要拔电池，因为内核模块是 `[permanent]` 的）。
+
+## 仓库结构
+
+```
+payloads/     预编译产物（不用自己编）
+  look.so           滤镜浮层
+  menusfx.so        音效菜单 + 快门声
+  lut_load          LUT 灌入器
+  long.adf          内置快门音
+  m7c_stub_k.so     注入用的 stub
+  payload_kit.bin   注入载荷模板
+  hook203.bin       hook 原始字节
+kmod/         zvc_fl4_203.ko（已打 127 补丁）
+luts/         builtin18.bin（18 档滤镜包）
+deps/         USB 通信依赖（含 Sony-PMCA-RE，MIT）
+tools/        安装/验证/卸载脚本
+src/          全部源码
+```
+
+## LUT 包格式
+
+（`ZVLOOK01`，每档 2204 字节，尾部 CRC32）：
+
+```
+magic[8] = "ZVLOOK01"
+ver      = 2
+count    = 档数
+stride   = 2204
+每档: name[32] id[32] flags grid_enabled matrix[9] coef[8] gamma96[96] grid1620[405]
+```
+
+## 技术要点
+
+### 色彩管线
+
+内核模块（`zvc_fl4`）的 `build_color()` 把滤镜参数与「原厂 ST」做插值：
+
+```c
+matrix[i] = eye[i] + ((look->matrix[i] - eye[i]) * blend + 512) >> 10;
+neutral = i < 4 ? 0 : 128;          /* coef[0..3] 中性 0，coef[4..7] 中性 128 */
+value = neutral + ((look->coef[i] - neutral) * blend + 512) >> 10;
+```
+
+**`coef[4..7]` 的中性值是 128，不是 0。** 填 0 会让色度整体归零，画面变灰度 —— 这是最容易踩的坑。
+
+### 网格
+
+`grid1620[405]` 是 405 个 `uint32`，每个打包 3 个 signed-7（掩码 `0x7F7F7F`），对应原生 `[3][5][9][9]` 共 1215 项，取值 −64～63。
+
+内核侧每个网格 bank 只在 COMMIT 时分配一次（整包一次 `vmalloc`），**一个滤镜包消耗 1 次配额**，不是一档一次。
+
+### SD 目录扫描
+
+A7C 的 SD 卡只能通过 `Fsys_*` API 访问（没有 POSIX 挂载点）。签名由反汇编确认：
+
+```c
+int Fsys_FindFirst(const char *path, u32 attr_mask, void *findinfo);  /* findinfo 0x828 字节 */
+int Fsys_FindNext(void *findinfo);
+```
+
+**三个必须记住的点**：
+
+1. 第二参数是 `attr_mask`（**值**），不是输出句柄指针。传 `&dh` 会得到 `0x80003F02`。
+2. `FindFirst` 内部已经 `memset(findinfo, 0, 0x828)`，所以循环里**绝不能再清零 findinfo** —— 清了会抹掉遍历状态，永远只列得出第一个文件。
+3. 盘符不固定（`B:` 可能变成 `D:`），且拔插 SD 后 Fsys 有缓存，要再插拔一次才能看到新文件。
+
+## 已知限制
+
+- **catalog 只有 18 个槽位、只有一份**：内置 18 档和 SD 包不能并存，导入 SD 包会整体替换。
+- **网格 bank 配额**：内核模块 `hot_grid_banks` 是累计计数器，用满后所有带网格的包都会被拒绝（`-28` → 浮层报 `-8`）。上电重新加载模块才会归零。
+- **微调只有 6 项**：内核的 32 位调整字段（5/5/5/5/4/8）已排满，加不进锐度/清晰度。
+- 所有改动都在内存中，**断电即恢复原状**。
+
+## 许可
+
+GPL-3.0-only。第三方组件与参考来源见 `docs/`。

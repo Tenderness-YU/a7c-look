@@ -1,0 +1,7 @@
+{
+  global:
+    a7c_look_attach_v1;
+    a7c_look_dbg_v1;
+  local:
+    *;
+};
