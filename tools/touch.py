@@ -45,7 +45,7 @@ import a7c_bss_grab as B               # noqa: E402
 HOOK_MOV_VA = 0x69D53D0                # 移动钩点（postMouseMove 入口）
 HOOK_REL_VA = 0x69D551C                # 抬手钩点（释放路径内部）
 PAY_VA = 0x754FB00                     # 载荷落点（libObj 代码段末尾空白区）
-PAY_LEN = 2316                         # v118：一点即进 + 二级菜单点选（带存在性校验）
+PAY_LEN = 2316                         # v118：一点即进 + 二级菜单点选
 PAY_RET_MOVW = 0x53A5                  # 载荷尾部 movw ip,#0x53A5 / movt ip,#0x069D
 PAY_RET_MOVT = 0x069D                  # 用它在载荷里定位「回跳地址」那 8 字节
 REL_ENTRY_OFF = 0x60                   # 载荷里抬手桩的入口偏移
@@ -111,19 +111,28 @@ def dec_mov(lo_bytes, hi_bytes):
 
 
 def find_ret_off(data, strict=True):
-    """在载荷里定位「回跳地址」那 8 字节（movw/movt ip）。
+    """定位载荷尾部「movw ip, #lo / movt ip, #hi」那 8 字节。
 
-    载荷长度每版都会变，所以偏移不写死，靠模板里未打补丁的原值定位。
-    读「已装载荷」时后面可能残留上一版的尾巴（同一条指令出现两次），
-    那种情况取第一个即可，所以 strict=False。
+    不能按固定字节搜：这两条指令每次注入都被改写成当前会话的回跳目标，
+    地址变了字节就变了。这里按指令编码特征找：
+      movw r12: hw1=0xF2(0x40..0x4F)  hw2 低字节 = imm8，高半字节低 4 位 = 0xC
+      movt r12: hw1=0xF2(0xC0..0xCF)  同上
     """
-    pat = enc_mov(PAY_RET_MOVW, 12, False) + enc_mov(PAY_RET_MOVT, 12, True)
-    i = data.find(pat)
-    if i < 0:
+    hits = []
+    for i in range(0, len(data) - 8):
+        b = data[i:i + 8]
+        if (b[1] in (0xF2, 0xF6) and b[5] in (0xF2, 0xF6)
+                and 0x40 <= b[0] <= 0x4F and 0xC0 <= b[4] <= 0xCF
+                and (b[3] & 0x0F) == 0x0C and (b[7] & 0x0F) == 0x0C):
+            hits.append(i)
+    # 载荷开头（<0x60）那条是「移动钩」的 bx ip 回跳，地址固定、不需要改；
+    # 抬手钩的回跳在 0x60 之后，才是要现场改写的那一条。
+    hits = [h for h in hits if h >= 0x60]
+    if not hits:
         raise SystemExit("回跳指令定位失败（模板被改过？）")
-    if strict and data.find(pat, i + 1) >= 0:
-        raise SystemExit("回跳指令不唯一（模板被改过？）")
-    return i
+    if strict and len(hits) > 1:
+        raise SystemExit("回跳指令不唯一（%d 处）" % len(hits))
+    return hits[-1]
 
 
 def build_payload(return_to):
