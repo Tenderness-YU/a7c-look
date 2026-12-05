@@ -15,7 +15,7 @@
  *
  * 协议（来自 zv-e10-custom-lut/src/fl4_kmod/dyn_look.h 与内核反汇编）：
  *   FD_LOAD    0x7E5C  write(fd, packet, 2048)   内核 copy_from_user 2048 B
- *   FD_APPLY   0x7E5D  write(fd, 1, slot+1)      选槽（count 1..24）
+ *   FD_APPLY   0x7E5D  write(fd, 中性调参字, slot+1) 选槽（这里 slot 是 0 基，故 +1）
  *   FD_CATALOG 0x7E5E  write(fd, arg, op)        0x100 提交 / 0x101 放弃 /
  *                                                0x102 匹配 / begin=write(fd,0,count)
  */
