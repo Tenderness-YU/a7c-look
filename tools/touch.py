@@ -45,8 +45,9 @@ import a7c_bss_grab as B               # noqa: E402
 HOOK_MOV_VA = 0x69D53D0                # 移动钩点（postMouseMove 入口）
 HOOK_REL_VA = 0x69D551C                # 抬手钩点（释放路径内部）
 PAY_VA = 0x754FB00                     # 载荷落点（libObj 代码段末尾空白区）
-PAY_LEN = 2224
-PAY_OFF_RET = 0x85A                    # 载荷里回跳地址所在的偏移
+PAY_LEN = 1648                         # v117：定稿（一点即进，二级点行不动作）
+PAY_RET_MOVW = 0x53A5                  # 载荷尾部 movw ip,#0x53A5 / movt ip,#0x069D
+PAY_RET_MOVT = 0x069D                  # 用它在载荷里定位「回跳地址」那 8 字节
 REL_ENTRY_OFF = 0x60                   # 载荷里抬手桩的入口偏移
 
 MOV_ORIG = bytes([0x2D, 0xE9, 0xF0, 0x47])   # push.w {r4-r8,sb,sl,lr} —— 固定不变
@@ -109,15 +110,39 @@ def dec_mov(lo_bytes, hi_bytes):
     return (hi << 16) | lo
 
 
+def find_ret_off(data, strict=True):
+    """在载荷里定位「回跳地址」那 8 字节（movw/movt ip）。
+
+    载荷长度每版都会变，所以偏移不写死，靠模板里未打补丁的原值定位。
+    读「已装载荷」时后面可能残留上一版的尾巴（同一条指令出现两次），
+    那种情况取第一个即可，所以 strict=False。
+    """
+    pat = enc_mov(PAY_RET_MOVW, 12, False) + enc_mov(PAY_RET_MOVT, 12, True)
+    i = data.find(pat)
+    if i < 0:
+        raise SystemExit("回跳指令定位失败（模板被改过？）")
+    if strict and data.find(pat, i + 1) >= 0:
+        raise SystemExit("回跳指令不唯一（模板被改过？）")
+    return i
+
+
 def build_payload(return_to):
     """按当前原厂目标生成载荷（只改回跳那两条 movw/movt）。"""
     data = bytearray(open(TEMPLATE, "rb").read())
     if len(data) != PAY_LEN:
         raise SystemExit("模板大小不对：%d（应为 %d）" % (len(data), PAY_LEN))
+    off = find_ret_off(data)
     th = return_to | 1                      # Thumb 位
-    data[PAY_OFF_RET:PAY_OFF_RET + 4] = enc_mov(th & 0xFFFF, 12, False)
-    data[PAY_OFF_RET + 4:PAY_OFF_RET + 8] = enc_mov((th >> 16) & 0xFFFF, 12, True)
+    data[off:off + 4] = enc_mov(th & 0xFFFF, 12, False)
+    data[off + 4:off + 8] = enc_mov((th >> 16) & 0xFFFF, 12, True)
     return bytes(data)
+
+
+def wr_zero(cam, pid, va, n):
+    """把一段内存清零（用八进制转义避开引号/管道问题）。"""
+    esc = "\\000" * n
+    cam.sh("printf '%s' | busybox dd of=/proc/%s/mem bs=1 seek=%s count=%d 2>&1"
+           % (esc, pid, va, n), timeout=90)
 
 
 def wr4(cam, pid, va, bs):
@@ -163,10 +188,12 @@ def main():
 
     # ---- 先撤钩，才能读到原厂指令 -------------------------------------
     if rel_patched or mov_patched:
-        payload = B.fetch(cam, pid, PAY_VA, PAY_LEN)
-        if payload and len(payload) == PAY_LEN:
-            target = dec_mov(payload[PAY_OFF_RET:PAY_OFF_RET + 4],
-                             payload[PAY_OFF_RET + 4:PAY_OFF_RET + 8])
+        # 旧版本载荷可能比当前 PAY_LEN 长/短，多读一段再找回跳指令
+        rd_len = max(PAY_LEN, 3072)
+        payload = B.fetch(cam, pid, PAY_VA, rd_len)
+        if payload and len(payload) == rd_len:
+            off = find_ret_off(payload, strict=False)
+            target = dec_mov(payload[off:off + 4], payload[off + 4:off + 8])
         else:
             target = 0
         if target < 0x1000:
@@ -216,6 +243,10 @@ def main():
         return 1
     print("载荷写入 : MATCH ✅（%d 字节）" % PAY_LEN)
 
+    # 把载荷后面 512 字节清掉：否则旧版本更长的尾巴会残留，
+    # 下次撤钩时会在残留里找到第二条「回跳指令」，解析出错误地址
+    wr_zero(cam, pid, PAY_VA + PAY_LEN, 512)
+
     # ---- 打钩点前再确认原厂没变 ---------------------------------------
     if B.fetch(cam, pid, HOOK_MOV_VA, 4) != MOV_ORIG:
         raise SystemExit("移动钩点原厂在写入期间变了，中止")
@@ -225,15 +256,20 @@ def main():
     wr4(cam, pid, HOOK_MOV_VA, enc_branch(PAY_VA, HOOK_MOV_VA, False))
     wr4(cam, pid, HOOK_REL_VA, enc_branch(PAY_VA + REL_ENTRY_OFF, HOOK_REL_VA, True))
 
+    # 便签清零：避免上一轮的「已选中行」残留导致点一下就直接进入
+    wr_zero(cam, pid, 0x0780DC00, 0x20)
+    print("便签清零 : 0x0780DC00 (0x20)")
+
     mov_after = B.fetch(cam, pid, HOOK_MOV_VA, 4)
     rel_after = B.fetch(cam, pid, HOOK_REL_VA, 4)
     print("移动钩点 : %s ✅" % mov_after.hex(" "))
     print("抬手钩点 : %s ✅" % rel_after.hex(" "))
 
     print("\n完成。按 MENU 打开原生菜单：")
-    print("  · 点某一行   → 高亮跳过去并自动进入")
+    print("  · 点某一行   → 高亮该行并进入二级菜单")
     print("  · 点顶部页签 → 切换页签")
     print("  · 行区左右滑 → 本页签内翻页")
+    print("  · 二级菜单   → 点外面关闭；选值用拨轮/方向键（点行不确认，防误改）")
     return 0
 
 
