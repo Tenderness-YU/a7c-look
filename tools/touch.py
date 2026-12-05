@@ -45,8 +45,8 @@ import a7c_bss_grab as B               # noqa: E402
 HOOK_MOV_VA = 0x69D53D0                # 移动钩点（postMouseMove 入口）
 HOOK_REL_VA = 0x69D551C                # 抬手钩点（释放路径内部）
 PAY_VA = 0x754FB00                     # 载荷落点（libObj 代码段末尾空白区）
-PAY_LEN = 1604
-PAY_OFF_RET = 0x5EE                    # 载荷里回跳地址所在的偏移
+PAY_LEN = 2224
+PAY_OFF_RET = 0x85A                    # 载荷里回跳地址所在的偏移
 REL_ENTRY_OFF = 0x60                   # 载荷里抬手桩的入口偏移
 
 MOV_ORIG = bytes([0x2D, 0xE9, 0xF0, 0x47])   # push.w {r4-r8,sb,sl,lr} —— 固定不变
