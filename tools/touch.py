@@ -45,7 +45,7 @@ import a7c_bss_grab as B               # noqa: E402
 HOOK_MOV_VA = 0x69D53D0                # 移动钩点（postMouseMove 入口）
 HOOK_REL_VA = 0x69D551C                # 抬手钩点（释放路径内部）
 PAY_VA = 0x754FB00                     # 载荷落点（libObj 代码段末尾空白区）
-PAY_LEN = 1648                         # v117：定稿（一点即进，二级点行不动作）
+PAY_LEN = 2316                         # v118：一点即进 + 二级菜单点选（带存在性校验）
 PAY_RET_MOVW = 0x53A5                  # 载荷尾部 movw ip,#0x53A5 / movt ip,#0x069D
 PAY_RET_MOVT = 0x069D                  # 用它在载荷里定位「回跳地址」那 8 字节
 REL_ENTRY_OFF = 0x60                   # 载荷里抬手桩的入口偏移
@@ -269,7 +269,7 @@ def main():
     print("  · 点某一行   → 高亮该行并进入二级菜单")
     print("  · 点顶部页签 → 切换页签")
     print("  · 行区左右滑 → 本页签内翻页")
-    print("  · 二级菜单   → 点外面关闭；选值用拨轮/方向键（点行不确认，防误改）")
+    print("  · 二级菜单   → 点行直接选中并确认；点外面关闭")
     return 0
 
 
