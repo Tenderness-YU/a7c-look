@@ -2363,6 +2363,138 @@ static int safe_rd32(unsigned va, unsigned *out)
     return 0;
 }
 
+/* ---- 全局触控探测（只读，不改变任何相机状态） -------------------------
+ * 触发：PC 端写 /tmp/jiritsu/touchprobe（内容随意），读到即执行并删除。
+ * 输出：/tmp/jiritsu/touch.txt
+ *
+ * 目的：确认两件事
+ *   1) 能否用 dlsym("ViewSettingMenuToInstance") 反推 viewUnified2 基址；
+ *   2) MGR 的控件表里有多少个 PAS_MenuListTab。
+ * 这是「直接操作菜单对象」的前置侦察：不调用 setTouchable、不写任何内存。
+ *
+ * 为什么用 dlsym 反推基址：浮层的 maps 表只存可读区间、不存路径，
+ * 拿不到「哪段属于 viewUnified2」。而 ViewSettingMenuToInstance 是导出符号、
+ * 模块内偏移已知（0x2dc1a1），减去它就是模块基址。
+ *
+ * 索引上限先取 0x40：get_widget 内部要查一张 0x2CC 项的表，
+ * 传错 MGR 或越界都可能把 im.elf 打死。先小范围验证再放全量。
+ */
+#define TPROBE_IN  "/tmp/jiritsu/touchprobe"
+#define TPROBE_OUT "/tmp/jiritsu/touch.txt"
+#define TPROBE_MAX 0x40u
+
+static void tprobe_log(const char *s, int n)
+{
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_OUT, 0x241u, 0644u);
+    if (fd >= 0) {
+        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)s, (uint32_t)n);
+        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    }
+}
+
+/* 追加写：dump 大量数据时用，避免每次覆盖 */
+static void tprobe_append(const char *s, int n)
+{
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_OUT, 0x441u, 0644u);
+    if (fd >= 0) {
+        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)s, (uint32_t)n);
+        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    }
+}
+
+static void tprobe_run(void)
+{
+    char buf[640];
+    int n = 0;
+    unsigned libobj = 0, menu = 0, vt = 0, slot = 0, root = 0;
+    void *pvm;
+
+    /* 每步都落盘：崩了也能看到最后到达哪一步 */
+#define TSTEP() do { tprobe_log(buf, n); } while (0)
+
+    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s0 start\n");
+    TSTEP();
+
+    g_map_n = 0;
+    maps_load();
+    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s1 maps=%d\n", g_map_n);
+    TSTEP();
+
+    pvm = g_dlsym ? g_dlsym((void *)0, "pViewManager") : 0;
+    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s2 pvm=%x\n", (unsigned)(uintptr_t)pvm);
+    TSTEP();
+    if (!pvm) return;
+
+    libobj = (unsigned)(uintptr_t)pvm - 0x148d34cu;
+    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s3 libobj=%x\n", libobj);
+    TSTEP();
+
+    {
+        typedef void *(*gw_fn)(unsigned, unsigned, unsigned, int *);
+        gw_fn gw = (gw_fn)(uintptr_t)(libobj + 0x5f05efu);
+        int err = -1;
+        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s4 calling getWidget\n");
+        TSTEP();
+        menu = (unsigned)(uintptr_t)gw(0xaadca2c7u, 0xdfdc8dddu, 0xa056f604u, &err);
+        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n,
+                              "s5 menu=%x err=%d\n", menu, err);
+        TSTEP();
+    }
+    if (!menu || menu < 0x1000u) return;
+
+    if (safe_rd32(menu, &vt) && vt > 0x1000u) {
+        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s6 vt=%x\n", vt);
+        TSTEP();
+        if (safe_rd32(vt + 0x194u, &slot)) {
+            n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s7 slot194=%x\n", slot);
+            TSTEP();
+        }
+    }
+
+    if (safe_rd32(menu + 0x186acu, &root) && root > 0x1000u) {
+        unsigned rv = 0;
+        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s8 root=%x\n", root);
+        TSTEP();
+        if (safe_rd32(root, &rv))
+            n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s9 root_vt=%x\n", rv);
+    }
+
+    /* ---- dump menu 前 0x200：找 View / EventManager 指针 ---- */
+    {
+        char chunk[256];
+        int cn = 0, i;
+        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "sB menu_dump=%x\n", menu);
+        TSTEP();
+        for (i = 0; i < 0x200; i += 4) {
+            unsigned v = 0;
+            if (!safe_rd32(menu + (unsigned)i, &v)) continue;
+            if (!v) continue;
+            cn += (int)lk_snprintf(chunk + cn, sizeof chunk - (size_t)cn,
+                                   "m%02x=%x\n", i, v);
+            if (cn > 200) { tprobe_append(chunk, cn); cn = 0; }
+        }
+        if (cn > 0) tprobe_append(chunk, cn);
+    }
+
+    n = 0;
+    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "sA done\n");
+    tprobe_append(buf, n);
+#undef TSTEP
+}
+
+static void tprobe_poll(uint32_t now)
+{
+    static uint32_t last;
+    long fd;
+    if ((uint32_t)(now - last) < 1000u) return;
+    last = now;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_IN, 0u, 0u);
+    if (fd < 0) return;
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    sys3(SYS_unlink, (uint32_t)(uintptr_t)TPROBE_IN, 0u, 0u);
+    tprobe_run();
+}
+
 static void vmb_put(const char *s)
 {
     while (*s && g_vm_len < (int)sizeof g_vmbuf - 1) g_vmbuf[g_vm_len++] = *s++;
@@ -2630,6 +2762,7 @@ static void tick(void *self)
 
     check_look_flag(now);
     tp_poll(now);
+    tprobe_poll(now);
     vmd_poll(now);
     act_poll(now);
 
