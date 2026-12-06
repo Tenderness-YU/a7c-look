@@ -77,22 +77,7 @@ def main():
     ok(not (out or "").strip(), "浮层状态",
        "已请求退场（重新注入即可）" if (out or "").strip() else "在运行")
 
-    # ---- 「过一会就打不开」的两大原因，单独查 ----
-    # 1) libJit.so 里的桩被换回原厂（原厂 440 B）。菜单模块靠这个桩在 dlopen 时拉起来，
-    #    桩没了 = 长按 MENU 没反应。插 USB 用工具、固件自身重置都会把它换回去。
-    rc, out = cam.sh("ls -l /tmp/jiritsu/libJit.so 2>/dev/null", timeout=25)
-    stub_size = 0
-    for ln in (out or "").splitlines():
-        f = ln.split()
-        if len(f) >= 5 and f[0].startswith("-"):
-            try:
-                stub_size = int(f[4])
-            except ValueError:
-                stub_size = 0
-    ok(stub_size > 1024, "libJit 桩",
-       ("%d B" % stub_size) if stub_size > 1024
-       else ("已被换回原厂（%d B）→ 长按 MENU 不会出菜单" % stub_size))
-
+    # ---- 真正决定「长按 MENU 有没有反应」的两项 ----
     # 2) 菜单模块是否真的映射进 im.elf
     rc, out = cam.sh("pidof im.elf", timeout=25)
     pid = (out or "").strip().split(" ")[0] if (out or "").strip() else ""
@@ -103,7 +88,22 @@ def main():
         n_map = int(t) if t.isdigit() else 0
     ok(n_map > 0, "菜单模块映射", ("%d 段" % n_map) if n_map else "未映射（菜单不会加载）")
 
-    if not (stub_size > 1024 and n_map > 0):
+    # 3) 浮层钩点是否还是我们的（0x61851C 处的 4 字节）
+    hook_ok = False
+    if pid:
+        try:
+            import a7c_bss_grab as B
+            maps = cam.sh("grep -F libObj.so /proc/%s/maps" % pid, timeout=45)[1]
+            import re as _re
+            mm = _re.match(r"^([0-9a-fA-F]+)-", maps.splitlines()[0]) if maps.strip() else None
+            if mm:
+                raw = B.fetch(cam, int(pid), int(mm.group(1), 16) + 0x61851C, 4)
+                hook_ok = bool(raw) and raw.hex(" ") == "79 f3 5a da"
+        except Exception:  # noqa: BLE001
+            pass
+    ok(hook_ok, "浮层钩点", "79 f3 5a da" if hook_ok else "不是我们的（浮层拉不起来）")
+
+    if not (n_map > 0 and hook_ok):
         print("\n  修复：python tools/install.py        # 三步重装")
     return 0
 

@@ -14,7 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "deps"))
 
-HOOK_OFF = 0x11919D4          # 浮层钩点（libObj 内偏移）
+HOOK_OFF = 0x61851C           # 浮层钩点（libObj 内偏移，dlopen 桩）
+CAVE_OFF = 0x11919D4          # 载荷洞穴（不是钩点，别搞混）
 HOOK_OK = "79 f3 5a da"       # 装上之后这 4 字节
 
 
@@ -69,10 +70,14 @@ def main():
             base = int(mm.group(1), 16)
         L.append("libObj    : 0x%08X" % base)
         if base:
-            hb = sh("busybox dd if=/proc/%s/mem bs=1 skip=%d count=4 2>/dev/null | od -An -tx1"
-                    % (pid, base + HOOK_OFF), t=60)
-            hb = " ".join(hb.split())
-            L.append("浮层钩点  : %s %s" % (hb or "?", "" if hb == HOOK_OK else "（不是我们的）"))
+            # 相机 busybox 没有 od/hexdump，只能走 python 侧读取
+            try:
+                import a7c_bss_grab as B
+                raw = B.fetch(cam, int(pid), base + HOOK_OFF, 4)
+                hb = raw.hex(" ") if raw else "?"
+            except Exception as exc:  # noqa: BLE001
+                hb = "<%s>" % type(exc).__name__
+            L.append("浮层钩点  : %s %s" % (hb, "" if hb == HOOK_OK else "（不是我们的）"))
 
     ui = sh("ls /tmp/a7c-look-ui*.so 2>/dev/null")
     L.append("浮层库    : %d 个" % len([x for x in ui.split() if x.endswith(".so")]))
