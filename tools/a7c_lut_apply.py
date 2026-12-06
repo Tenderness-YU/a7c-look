@@ -65,6 +65,10 @@ def put(cam, j, local, remote, mode=None):
     st, _ = j.write_file(TMP, data)
     if st != 0:
         raise SystemExit("写入暂存失败: " + remote)
+    # 干净机身上 /setting/zvc 可能不存在（第一次装），cp 会直接报 No such file or directory
+    d = remote.rsplit("/", 1)[0]
+    if d:
+        sh(cam, "mkdir -p %s" % d, timeout=30)
     rc, out = sh(cam, "cp %s %s" % (TMP, remote))
     if rc != 0:
         raise SystemExit("cp 失败 %s: %s" % (remote, out.strip()[:120]))
