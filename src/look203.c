@@ -1971,10 +1971,32 @@ static void resolve_vu(void)
             "_ZN27CmnForUseMultipleViewStatus20getSpecialModeStatusEv");
 }
 
+/* USB 连着时屏幕是「USB 连接」页，那几个 getter 都不变，
+ * 只能看 UDC 状态：接上 PC 时 /sys/class/udc/dwc3.0/state = "configured"。
+ * 每 500ms 读一次（只读，不写盘）。 */
+static int usb_attached(void)
+{
+    static unsigned last;
+    static int cached;
+    unsigned now = now_ms();
+    char b[16];
+    long fd, n;
+    if ((unsigned)(now - last) < 500u) return cached;
+    last = now;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/sys/class/udc/dwc3.0/state", 0u, 0u);
+    if (fd < 0) { cached = 0; return 0; }
+    n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)b, 15u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (n <= 0) { cached = 0; return 0; }
+    cached = (b[0] == 'c');            /* configured */
+    return cached;
+}
+
 static int in_live_view(void)
 {
     int m, p, sp;
     if (!g_menu_stat) return 1;
+    if (usb_attached()) return 0;
     m = g_menu_stat();
     p = g_pb_stat ? g_pb_stat() : 0;
     sp = g_sp_stat ? g_sp_stat() : 0;
