@@ -11,7 +11,7 @@ CC=${CC:-zig cc}
 # 图层 ID 由 LOOK_BUILD_TAG 派生。**每次换库必须换 tag**：
 # 同名 ID 的图层在旧实例还没退干净时会撞车，表现为「注入完就崩」。
 # 不传就用当前时间，保证唯一。
-TAG=${TAG:-$(date +%m%d%H%M)}
+TAG=${TAG:-$(date +%m%d%H%M%S)}
 OUT="$ROOT/build"
 mkdir -p "$OUT"
 

@@ -701,11 +701,30 @@ static void *make(int label)
     return p;
 }
 
-/* 和 make() 一样，但绑到指定图层 —— 左下角按钮要挂在常驻的 ticker 图层上，
- * 否则浮层收起时它也跟着消失。 */
+/* 只创建、不绑图层。**必须先绑一次且只绑一次**：之前写成 make() 再 set_layer
+ * 绑第二个图层，控件会同时挂在两个图层上，合成时重复绘制/释放 ——
+ * 这是「加了按钮之后偶发卡死」的根因。 */
+static void *make_raw(int label)
+{
+    void *p = lk_calloc(label ? 0x400u : 0x200u);
+    if (!p) return 0;
+    (label ? ui.label_ctor : ui.panel_ctor)(p);
+    if (label) {
+        static const uint32_t attributes[6] = {
+            0x02076000u, 0x0207a00fu, 0x0207a000u,
+            0x02066027u, 0x02076002u, 0xffffffffu
+        };
+        lk_memcpy((unsigned char *)p + 0x2b4, attributes, sizeof attributes);
+        ui.set_font(p, attributes[0]);
+        if (!*(void **)((unsigned char *)p + 0x1f4)) return 0;
+    }
+    return p;
+}
+
+/* 建到指定图层（只绑一次）—— 左下角按钮要挂在常驻的 ticker 图层上 */
 static void *make_in(int label, uint32_t *lid)
 {
-    void *p = make(label);
+    void *p = make_raw(label);
     if (p) ui.set_layer(p, lid);
     return p;
 }
@@ -1901,18 +1920,19 @@ static void draw(void)
 /* 位置：贴边的地方触摸面板不响应（实测左下角 12,412 点不动），
  * 往右上挪到 (72,352)，仍在左下象限但不贴边。 */
 #define HAMB_X 72
-#define HAMB_Y 352
+#define HAMB_Y 380
 #define HAMB_W 48
 #define HAMB_H 48
-#define MENU_REQ_PATH "/tmp/jiritsu/menu_open"
+/* 两个模块在同一进程里，直接用固定地址通信，**不走文件**：
+ * 渲染线程里做 open/write 有看门狗风险（实测第二次触摸会卡死）。
+ *   0xDC72 = 音效菜单是否打开（menusfx 写，本模块读）
+ *   0xDC73 = 「请打开音效菜单」请求（本模块写 1，menusfx 清 0） */
 #define MENU_OPEN_FLAG (*(volatile unsigned char *)(uintptr_t)0x0780DC72u)
+#define MENU_REQ_FLAG  (*(volatile unsigned char *)(uintptr_t)0x0780DC73u)
 
 static void menu_open_request(void)
 {
-    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)MENU_REQ_PATH, 0x241u, 0644u);
-    if (fd < 0) return;
-    sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)"1", 1u);
-    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    MENU_REQ_FLAG = 1u;
 }
 
 /* on=1 摆回左下角，on=0 挪到屏幕外（不 active 会连带影响别的层，所以用挪走） */
@@ -1926,6 +1946,39 @@ static void hamb_layout(int on)
         if (!ui.hamb_bar[i]) continue;
         place(ui.hamb_bar[i], 0, x + 10, y + 14 + i * 8, on ? 28 : 1, on ? 3 : 1);
     }
+}
+
+/* ---- 「是不是取景界面」 ----
+ * 直接调固件自己的静态 getter（反汇编确认没有 this，dlsym 拿到就能调）：
+ *   getMenuExistenceStatus()  菜单是否打开
+ *   getPbExistenceStatus()    是否在回放
+ *   getSpecialModeStatus()    特殊模式
+ * 不猜模块基址、不用偏移 —— 按偏移算会因为固件 build 不同而失败。 */
+typedef int (*menu_stat_fn)(void);
+static menu_stat_fn g_menu_stat, g_pb_stat, g_sp_stat;
+
+static void resolve_vu(void)
+{
+    if (!g_dlsym) return;
+    if (!g_menu_stat)
+        g_menu_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus22getMenuExistenceStatusEv");
+    if (!g_pb_stat)
+        g_pb_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus20getPbExistenceStatusEv");
+    if (!g_sp_stat)
+        g_sp_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus20getSpecialModeStatusEv");
+}
+
+static int in_live_view(void)
+{
+    int m, p, sp;
+    if (!g_menu_stat) return 1;
+    m = g_menu_stat();
+    p = g_pb_stat ? g_pb_stat() : 0;
+    sp = g_sp_stat ? g_sp_stat() : 0;
+    return (m | p | sp) == 0;
 }
 
 static void show(int active)
@@ -1999,10 +2052,11 @@ static int init_ui(void)
         ui.adj_labels[i] = make(1);
         if (!ui.adj_labels[i]) return -5;
     }
+    resolve_vu();
     /* 左下角三横线按钮：挂到常驻 ticker 图层 */
     {
-        static const unsigned char C_HAMB_BG[4] = { 0, 0, 0, 26 };      /* 约 10% */
-        static const unsigned char C_HAMB_BAR[4] = { 255, 255, 255, 96 };
+        static const unsigned char C_HAMB_BG[4] = { 0, 0, 0, 0 };         /* 全透明 */
+        static const unsigned char C_HAMB_BAR[4] = { 255, 255, 255, 179 }; /* 约 70% */
         ui.hamb_bg = make_in(0, &ui.ticker_layer_id);
         if (!ui.hamb_bg) return -5;
         ui.set_color(ui.hamb_bg, C_HAMB_BG);
@@ -2722,12 +2776,19 @@ static void tick(void *self)
 
     /* 左下角按钮：浮层或音效菜单打开时让位 */
     {
-        int want = (!ui.menu.visible && !MENU_OPEN_FLAG);
+        int want = (!ui.menu.visible && !MENU_OPEN_FLAG && in_live_view());
         if (want != ui.hamb_shown) { ui.hamb_shown = want; hamb_layout(want); }
     }
 
     if ((uint32_t)state != ui.last_touch) {
         ui.last_touch = (uint32_t)state;
+        /* 点左下角按钮 = 请求音效菜单（menusfx 轮询 MENU_REQ_FLAG 后打开） */
+        if (!ui.menu.visible && state == 5 && !MENU_OPEN_FLAG && !MENU_REQ_FLAG &&
+            x >= HAMB_X && x < HAMB_X + HAMB_W &&
+            y >= HAMB_Y && y < HAMB_Y + HAMB_H) {
+            dbg_mark('H');
+            menu_open_request();
+        }
         /* 点左下角按钮 = 请求音效菜单（由 menusfx 轮询 menu_open 后打开） */
         if (!ui.menu.visible && state == 5 && !MENU_OPEN_FLAG &&
             x >= HAMB_X && x < HAMB_X + HAMB_W &&

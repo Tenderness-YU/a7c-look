@@ -1157,8 +1157,8 @@ static void sub_apply(int row, int k)
 
 /* 浮层左下角的三横线按钮：写这个文件 = 请求打开音效菜单。
  * 反过来我们把「菜单是否开着」写到固定地址，浮层据此隐藏按钮。 */
-#define MENU_REQ_PATH "/tmp/jiritsu/menu_open"
 #define MENU_OPEN_FLAG (*(volatile unsigned char *)0x0780DC72u)
+#define MENU_REQ_FLAG  (*(volatile unsigned char *)0x0780DC73u)
 
 static void look_request(void)
 {
@@ -1458,14 +1458,10 @@ static int my_sem(void *a, void *b, void *c, void *d)
                 if (lastms != ms) { lastms = ms; Ws("MS="); Wdec((u32)ms); NL(); }
             }
         }
-        /* 左下角按钮的请求：每 64 tick 看一次，菜单没开就打开 */
-        if ((n & 63u) == 0 && !g_visible) {
-            long rfd = sc3(SYS_open, (long)MENU_REQ_PATH, 0, 0);
-            if (rfd >= 0) {
-                sc3(SYS_close, rfd, 0, 0);
-                sc3(10, (long)MENU_REQ_PATH, 0, 0);
-                toggle_ui();
-            }
+        /* 左下角按钮的请求：读固定地址，不做文件 I/O（渲染线程里 open 会卡死） */
+        if ((n & 63u) == 0 && MENU_REQ_FLAG) {
+            MENU_REQ_FLAG = 0u;
+            if (!g_visible) toggle_ui();
         }
         /* 心跳：崩溃取证用（这条是唯一还能证明主循环活着的日志） */
         if ((n & 1023u) == 0) {
