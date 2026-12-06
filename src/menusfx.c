@@ -634,8 +634,8 @@ static void vol_apply(void)
 
 /* 扫描 B:/A7Cmod/A7Csound 下的 *.BIN：文件名从 finddata 里取（ASCII 串扫描） */
 static unsigned char g_fd[0x828];
-typedef u32 (*findfirst_fn)(const char *, u32 *, void *);
-typedef u32 (*findnext_fn)(u32, void *);
+typedef u32 (*findfirst_fn)(const char *, u32, void *);   /* 第二参数是值 */
+typedef u32 (*findnext_fn)(void *);   /* 只有一个参数：findinfo */
 static findfirst_fn F_FindFirst;
 static findnext_fn  F_FindNext;
 
@@ -672,9 +672,42 @@ static int name_from_fd(const unsigned char *fd, char *out, int cap)
     return 0;
 }
 
+/* UTF-16 目录项解析（相机对某些卡返回 UTF-16 文件名，见 look203.c 注释） */
+static int name_from_fd16(const unsigned char *fd, char *out, int cap)
+{
+    int base;
+    for (base = 0; base < 2; base++) {
+        int i;
+        for (i = base; i + 8 < 0x828; i += 2) {
+            if (fd[i] >= 0x20 && fd[i] < 0x7f && fd[i + 1] == 0) {
+                int j = i, n = 0, q, m;
+                char tmp[64];
+                while (j + 1 < 0x828 && fd[j] >= 0x20 && fd[j] < 0x7f &&
+                       fd[j + 1] == 0 && n < 63) {
+                    tmp[n++] = (char)fd[j];
+                    j += 2;
+                }
+                tmp[n] = 0;
+                for (q = 0; q + 4 <= n; q++) {
+                    if (tmp[q] == '.') {
+                        char c1 = tmp[q + 1] | 0x20, c2 = tmp[q + 2] | 0x20,
+                             c3 = tmp[q + 3] | 0x20;
+                        if (c1 == 'b' && c2 == 'i' && c3 == 'n') {
+                            for (m = 0; m <= n && m < cap - 1; m++) out[m] = tmp[m];
+                            out[m] = 0;
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 static void sfx_scan(void)
 {
-    u32 dh = 0, i;
+    u32 i;
     int rc;
     g_sfx_cnt = 0;
     g_scan_done = 0;
@@ -684,8 +717,8 @@ static void sfx_scan(void)
     for (i = 0; i < 4; i++) {
         u32 k;
         for (k = 0; k < 0x828; k++) g_fd[k] = 0;
-        dh = 0;
-        rc = (int)F_FindFirst(SFX_DIRS[i], &dh, g_fd);
+        /* 第二参数是**值**不是指针；0x80 = 只要文件（见 look203.c 反汇编注释） */
+        rc = (int)F_FindFirst(SFX_DIRS[i], 0x80u, g_fd);
         if (rc == 0) { g_sfx_drv = (int)i; break; }
     }
     if (rc != 0) { g_scan_done = 1; return; }
@@ -694,16 +727,22 @@ static void sfx_scan(void)
         int guard = 0;
         for (;;) {
             char nm[28];
-            if (name_from_fd(g_fd, nm, 28) && g_sfx_cnt < SFX_MAX) {
-                u32 c = g_sfx_cnt;
-                int q;
-                for (q = 0; q < 28; q++) g_sfx_name[c][q] = nm[q];
-                g_sfx_cnt = c + 1;
+            int got = name_from_fd(g_fd, nm, 28);
+            if (!got) got = name_from_fd16(g_fd, nm, 28);
+            if (got) {
+                Ws("  file="); Ws(nm); NL();
+                if (g_sfx_cnt < SFX_MAX) {
+                    u32 c = g_sfx_cnt;
+                    int q;
+                    for (q = 0; q < 28; q++) g_sfx_name[c][q] = nm[q];
+                    g_sfx_cnt = c + 1;
+                }
             }
             if (++guard > 24) break;
-            for (i = 0; i < 0x828; i++) g_fd[i] = 0;
-            rc = (int)F_FindNext(dh, g_fd);
-            if (rc != 0) break;
+            /* 绝不清零 g_fd —— FindNext 靠它保存的遍历状态继续下一条。
+             * 清零 = 永远只能看到目录里的第一个文件（这个 bug 在音效模块里
+             * 存在了很久，导致 MANBO.BIN 之类后加的文件永远不显示）。 */
+            if ((int)F_FindNext(g_fd) != 0) break;
         }
     }
     g_scan_done = 1;
