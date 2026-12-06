@@ -2044,13 +2044,46 @@ static void panel_probe(void)
     }
 }
 
+/* ---- USB 供电类型（用来判断是否在 USB 画面）----
+ * CmnViewModelWrpUsbPowerSupplyType::getUsbPowerSupplyType() 读 prop 0x84，
+ * 是实时属性查询（不像 /sys/class/udc 会卡在 configured）。无参可调。 */
+typedef int (*usb_type_fn)(void);
+static usb_type_fn g_usb_type_fn;
+static volatile int g_usb_type = -1;
+
+static void usb_probe(void)
+{
+    static unsigned last;
+    unsigned now = now_ms();
+    int v;
+    if ((unsigned)(now - last) < 1000u) return;
+    last = now;
+    if (!g_usb_type_fn) {
+        if (!g_dlsym) return;
+        g_usb_type_fn = (usb_type_fn)g_dlsym((void *)0,
+            "_ZN33CmnViewModelWrpUsbPowerSupplyType21getUsbPowerSupplyTypeEv");
+        if (!g_usb_type_fn) return;
+    }
+    v = g_usb_type_fn();
+    if (v != g_usb_type) {
+        char b[32];
+        int n = (int)lk_snprintf(b, sizeof b, "usb=%d\n", v);
+        long fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/usb.txt", 0x441u, 0644u);
+        g_usb_type = v;
+        if (fd >= 0) {
+            sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)b, (uint32_t)n);
+            sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+        }
+    }
+}
+
 static int in_live_view(void)
 {
     int m, p, sp;
     if (!g_menu_stat) return 1;
-    /* 不再用 /sys/class/udc 判 USB：拔线后该值停在 "configured" 不复位
-     * （实测 usb=1 持续存在），判据不可用。USB 画面下按钮会露出来，
-     * 属于可接受的外观问题。 */
+    /* USB 判据：getUsbPowerSupplyType() 实时属性（实测 0=插着 1=拔掉）。
+     * 不用 /sys/class/udc —— 那个拔线后停在 configured 不复位。 */
+    if (g_usb_type == 1) return 0;      /* 实测：1 = 插着（USB 画面），隐藏按钮 */
     m = g_menu_stat();
     p = g_pb_stat ? g_pb_stat() : 0;
     sp = g_sp_stat ? g_sp_stat() : 0;
@@ -2854,6 +2887,7 @@ static void tick(void *self)
     int state = ui.mouse_state(ui.system, 0, 0);
 
     panel_probe();
+    usb_probe();
 
     /* 左下角按钮：浮层或音效菜单打开时让位 */
     {
