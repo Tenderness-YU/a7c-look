@@ -81,7 +81,28 @@ static long sc3(long n, long a, long b, long c)
 static const char LOGP[] = "/tmp/jiritsu/m3mnuu.log";
 static const char FLAG[] = "/tmp/jiritsu/probe_on";
 static const char SELF[] = "/tmp/jiritsu/menu4c_look2.so";
-static const char SD_ADF[] = "B:/A7Cmod/A7Csound/SHUTTER1.BIN";
+/* 盘符自适应：A7C 只有一个槽，但不同固件/插拔顺序下盘符会变（B/A/C/D）。
+ * FindFirst 对运行时拼接的路径会返回 0x80003F02，所以路径一律用字面量，
+ * 逐个试、记住生效的那个（和 look203.c 的 sd_scan 同一做法）。 */
+static const char *const SFX_DIRS[4] = {
+    "B:/A7Cmod/A7Csound/*",
+    "A:/A7Cmod/A7Csound/*",
+    "C:/A7Cmod/A7Csound/*",
+    "D:/A7Cmod/A7Csound/*"
+};
+static const char *const SFX_PRES[4] = {
+    "B:/A7Cmod/A7Csound/",
+    "A:/A7Cmod/A7Csound/",
+    "C:/A7Cmod/A7Csound/",
+    "D:/A7Cmod/A7Csound/"
+};
+static const char *const SFX_DFLT[4] = {
+    "B:/A7Cmod/A7Csound/SHUTTER1.BIN",
+    "A:/A7Cmod/A7Csound/SHUTTER1.BIN",
+    "C:/A7Cmod/A7Csound/SHUTTER1.BIN",
+    "D:/A7Cmod/A7Csound/SHUTTER1.BIN"
+};
+static int g_sfx_drv;
 #define INJ_KIND 0x10610u
 static int fd = -1;
 
@@ -659,13 +680,16 @@ static void sfx_scan(void)
     g_scan_done = 0;
     if (!F_FindFirst) { Ws("scan: 无 FindFirst\n"); return; }
     for (i = 0; i < 0x828; i++) g_fd[i] = 0;
-    rc = (int)F_FindFirst("B:/A7Cmod/A7Csound/*", &dh, g_fd);
-    if (rc != 0) {
-        for (i = 0; i < 0x828; i++) g_fd[i] = 0;
+    rc = -1;
+    for (i = 0; i < 4; i++) {
+        u32 k;
+        for (k = 0; k < 0x828; k++) g_fd[k] = 0;
         dh = 0;
-        rc = (int)F_FindFirst("B:/A7Cmod/A7Csound", &dh, g_fd);
+        rc = (int)F_FindFirst(SFX_DIRS[i], &dh, g_fd);
+        if (rc == 0) { g_sfx_drv = (int)i; break; }
     }
     if (rc != 0) { g_scan_done = 1; return; }
+    Ws("drv="); Ws(SFX_PRES[g_sfx_drv]); NL();
     {
         int guard = 0;
         for (;;) {
@@ -690,7 +714,7 @@ static void sfx_scan(void)
 static int sfx_switch(u32 k)
 {
     char path[64];
-    const char *pre = "B:/A7Cmod/A7Csound/";
+    const char *pre = SFX_PRES[g_sfx_drv];
     int i = 0, j;
     unsigned n;
     if (k == 0u) {
@@ -1544,7 +1568,7 @@ static unsigned rd_sd_adf(unsigned char *dst, unsigned cap)
     u32 h = 0;
     int rc, total = 0;
     if (!F_Open) return 0;
-    rc = F_Open(SD_ADF, &h, 1u);
+    rc = F_Open(SFX_DFLT[g_sfx_drv], &h, 1u);
     if (rc != 0 || !h) return 0;
     while (total < (int)cap) {
         int r = F_Read(h, dst + total, (int)(cap - total));
