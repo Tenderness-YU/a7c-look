@@ -8,6 +8,7 @@
 """
 import os
 import re
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,6 +79,24 @@ def main():
             except Exception as exc:  # noqa: BLE001
                 hb = "<%s>" % type(exc).__name__
             L.append("浮层钩点  : %s %s" % (hb, "" if hb == HOOK_OK else "（不是我们的）"))
+
+    # 音效菜单的 GOT 钩子（ObjPin::Send）：指向 menusfx 里才算还挂着
+    if pid and base:
+        got = 0
+        try:
+            import a7c_bss_grab as B
+            raw = B.fetch(cam, int(pid), base + 0x13D405C, 4)
+            got = struct.unpack("<I", raw)[0] if raw else 0
+        except Exception:  # noqa: BLE001
+            pass
+        alive = False
+        if got:
+            for ln in sh("grep -F menusfx /proc/%s/maps" % pid, t=45).splitlines():
+                mm2 = re.match(r"^([0-9a-fA-F]+)-([0-9a-fA-F]+)", ln)
+                if mm2 and int(mm2.group(1), 16) <= got < int(mm2.group(2), 16):
+                    alive = True
+                    break
+        L.append("菜单钩子槽: 0x%08X %s" % (got, "" if alive else "（已不在 menusfx 里 → 长按 MENU 无反应）"))
 
     ui = sh("ls /tmp/a7c-look-ui*.so 2>/dev/null")
     L.append("浮层库    : %d 个" % len([x for x in ui.split() if x.endswith(".so")]))
