@@ -672,46 +672,13 @@ static int name_from_fd(const unsigned char *fd, char *out, int cap)
     return 0;
 }
 
-/* UTF-16 目录项解析（相机对某些卡返回 UTF-16 文件名，见 look203.c 注释） */
-static int name_from_fd16(const unsigned char *fd, char *out, int cap)
-{
-    int base;
-    for (base = 0; base < 2; base++) {
-        int i;
-        for (i = base; i + 8 < 0x828; i += 2) {
-            if (fd[i] >= 0x20 && fd[i] < 0x7f && fd[i + 1] == 0) {
-                int j = i, n = 0, q, m;
-                char tmp[64];
-                while (j + 1 < 0x828 && fd[j] >= 0x20 && fd[j] < 0x7f &&
-                       fd[j + 1] == 0 && n < 63) {
-                    tmp[n++] = (char)fd[j];
-                    j += 2;
-                }
-                tmp[n] = 0;
-                for (q = 0; q + 4 <= n; q++) {
-                    if (tmp[q] == '.') {
-                        char c1 = tmp[q + 1] | 0x20, c2 = tmp[q + 2] | 0x20,
-                             c3 = tmp[q + 3] | 0x20;
-                        if (c1 == 'b' && c2 == 'i' && c3 == 'n') {
-                            for (m = 0; m <= n && m < cap - 1; m++) out[m] = tmp[m];
-                            out[m] = 0;
-                            return 1;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return 0;
-}
-
 static void sfx_scan(void)
 {
     u32 i;
     int rc;
     g_sfx_cnt = 0;
     g_scan_done = 0;
-    if (!F_FindFirst) { Ws("scan: 无 FindFirst\n"); return; }
+    if (!F_FindFirst) { return; }
     for (i = 0; i < 0x828; i++) g_fd[i] = 0;
     rc = -1;
     for (i = 0; i < 4; i++) {
@@ -722,16 +689,13 @@ static void sfx_scan(void)
         if (rc == 0) { g_sfx_drv = (int)i; break; }
     }
     if (rc != 0) { g_scan_done = 1; return; }
-    Ws("drv="); Ws(SFX_PRES[g_sfx_drv]); NL();
     {
         int guard = 0;
         for (;;) {
             char nm[28];
             int got = name_from_fd(g_fd, nm, 28);
-            if (!got) got = name_from_fd16(g_fd, nm, 28);
             if (got) {
-                Ws("  file="); Ws(nm); NL();
-                if (g_sfx_cnt < SFX_MAX) {
+                            if (g_sfx_cnt < SFX_MAX) {
                     u32 c = g_sfx_cnt;
                     int q;
                     for (q = 0; q < 28; q++) g_sfx_name[c][q] = nm[q];
