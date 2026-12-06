@@ -8,6 +8,10 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 CC=${CC:-zig cc}
+# 图层 ID 由 LOOK_BUILD_TAG 派生。**每次换库必须换 tag**：
+# 同名 ID 的图层在旧实例还没退干净时会撞车，表现为「注入完就崩」。
+# 不传就用当前时间，保证唯一。
+TAG=${TAG:-$(date +%m%d%H%M)}
 OUT="$ROOT/build"
 mkdir -p "$OUT"
 
@@ -17,7 +21,7 @@ $CC -target arm-linux-gnueabihf -mcpu=cortex_a5-neon -mfpu=vfpv3-d16 \
     -mfloat-abi=hard -O2 -std=gnu99 \
     -ffreestanding -fno-builtin -fno-common -fno-stack-protector \
     -fno-unwind-tables -fno-asynchronous-unwind-tables \
-    -fPIC -fvisibility=hidden \
+    -fPIC -fvisibility=hidden -DLOOK_BUILD_TAG="\"$TAG\"" \
     -Wall -Wextra -Wno-unused-parameter -Wno-unused-function \
     -I"$ROOT/src" \
     -nostdlib -shared -Wl,--version-script="$ROOT/src/look.map" \
@@ -25,3 +29,4 @@ $CC -target arm-linux-gnueabihf -mcpu=cortex_a5-neon -mfpu=vfpv3-d16 \
     -o "$OUT/look.so" "$ROOT/src/look203.c" "$ROOT/src/look_menu203.c"
 
 ls -l "$OUT/look.so"
+echo "LOOK_BUILD_TAG = $TAG"

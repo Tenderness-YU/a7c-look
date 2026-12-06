@@ -1898,8 +1898,10 @@ static void draw(void)
  *   点按钮 → 写 /tmp/jiritsu/menu_open → menusfx 轮询到就打开自己的菜单
  *   menusfx 打开/关闭时把 0x0780DC72 置 1/0 → 本按钮据此隐藏/显示
  * 该地址在 libObj 的 .bss 尾部（基址固定 0x063BD000），两个模块都看得到。 */
-#define HAMB_X 12
-#define HAMB_Y 412
+/* 位置：贴边的地方触摸面板不响应（实测左下角 12,412 点不动），
+ * 往右上挪到 (72,352)，仍在左下象限但不贴边。 */
+#define HAMB_X 72
+#define HAMB_Y 352
 #define HAMB_W 48
 #define HAMB_H 48
 #define MENU_REQ_PATH "/tmp/jiritsu/menu_open"
