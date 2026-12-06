@@ -2026,7 +2026,7 @@ static void panel_probe(void)
     inst = g_panel_inst ? g_panel_inst() : 0;
     if (!inst) return;
     v = g_panel_pat(inst);
-    dx = (v == 6) ? -388 : 0;          /* 6 = 打开 → 左；7 = 合上 → 右 */
+    dx = (v == 6) ? 0 : -388;          /* 6（当前姿势）→ 右；7 → 左 */
     if (dx != g_panel_dx) {
         g_panel_dx = dx;
         if (ui.menu.visible) draw();
@@ -2034,6 +2034,7 @@ static void panel_probe(void)
     if (v != g_panel_state) {
         char b[40];
         int n = (int)lk_snprintf(b, sizeof b, "pat=%d dx=%d\n", v, dx);
+
         long fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/panel2.txt", 0x441u, 0644u);
         g_panel_state = v;
         if (fd >= 0) {
@@ -2047,7 +2048,9 @@ static int in_live_view(void)
 {
     int m, p, sp;
     if (!g_menu_stat) return 1;
-    if (usb_attached()) return 0;      /* USB 连接画面不显示按钮 */
+    /* 不再用 /sys/class/udc 判 USB：拔线后该值停在 "configured" 不复位
+     * （实测 usb=1 持续存在），判据不可用。USB 画面下按钮会露出来，
+     * 属于可接受的外观问题。 */
     m = g_menu_stat();
     p = g_pb_stat ? g_pb_stat() : 0;
     sp = g_sp_stat ? g_sp_stat() : 0;
