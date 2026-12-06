@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""清理相机 /tmp 里堆积的旧浮层库，只保留最新的几个。"""
+"""清理相机 /tmp 里堆积的旧浮层库，只保留最新的几个。
+
+**只清 /tmp/a7c-look-ui*.so，绝不碰 /tmp/jiritsu。**
+2026-12-06 实测教训：在 /tmp/jiritsu 里批量 rm 会把 jiritsu 通道搞挂
+（menusfx.so 就是从这个目录映射进去的），rm 卡住 → 看门狗 500ms 超时 →
+相机重启 → 所有注入丢失。清理只做「没被映射的旧版本库」这一件事。
+"""
 import re
 import sys
 
@@ -11,6 +17,8 @@ KEEP = 3          # 保留版本号最大的几个（当前在跑的一定在里
 
 def main():
     cam = a7c_compat.install(verbose=False)
+    if not hasattr(cam, "sh"):
+        raise SystemExit("连接失败")
     rc, out = cam.sh("ls -l /tmp/a7c-look-ui*.so", timeout=90)
     files = []
     for ln in (out or "").splitlines():
