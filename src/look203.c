@@ -1637,19 +1637,20 @@ static void draw_chrome(void)
          * 就该还回来 —— 不透明那块在取景画面上很扎眼。
          * 左侧 4 px 强调条保持 255：它是装饰线，透明了会糊成一片。 */
         /* 提示窗右边缘留 4 px，宽 240 → x 396..636 */
-        enum { BADGE_X0 = 640 - 240 - 4 };
+        /* 面板在右侧时提示窗让到左边，避免重叠 */
+        int badge_x = (g_panel_dx == 0) ? 4 : (640 - 240 - 4);
         static const unsigned char C_BADGE_BG[4] = { 10, 13, 18, UI_ALPHA };
         static const unsigned char C_BADGE_ACC[4] = { 234, 106, 28, 255 };
         dbg_mark('Z');
         /* 提示窗：原来贴左上角 (0,16)，面板搬到左侧后挪到右上 (396,16)。 */
-        place(ui.panels[P_BADGE], 0, BADGE_X0, 16, 240, 38);
+        place(ui.panels[P_BADGE], 0, badge_x, 16, 240, 38);
         ui.set_color(ui.panels[P_BADGE], C_BADGE_BG);
-        place(ui.panels[P_BADGE_ACC], 0, BADGE_X0 + 1, 17, 4, 36);
+        place(ui.panels[P_BADGE_ACC], 0, badge_x + 1, 17, 4, 36);
         ui.set_color(ui.panels[P_BADGE_ACC], C_BADGE_ACC);
         {
             int bw = text_px(ui.texts[10]);
             if (bw > 228) bw = 228;
-            place(ui.labels[L_BADGE], 1, BADGE_X0 + 8, 20, bw, 28);
+            place(ui.labels[L_BADGE], 1, badge_x + 8, 20, bw, 28);
         }
         ui.set_text(ui.labels[L_BADGE], ui.texts[10]);
         dbg_mark('z');
@@ -1992,11 +1993,51 @@ static int usb_attached(void)
     return cached;
 }
 
+/* ---- 屏幕开合 → 面板换边 ----
+ * 实测（ui362 采样）：ViewBaseProduct::isPanelFlipped() 稳定返回
+ *   0 = 合上（贴机身背面）      1 = 打开（翻到左侧）
+ * 需求：打开时面板在左（-388），合上时面板在右（0，原厂位置）。
+ * 该函数不用 this，可无参直接调（反汇编确认）。 */
+typedef int (*panel_flip_fn)(void);
+static panel_flip_fn g_flip_fn;
+static int g_flip_state = -1;
+
+static void panel_probe(void)
+{
+    static unsigned last;
+    unsigned now = now_ms();
+    int f, dx;
+    if ((unsigned)(now - last) < 200u) return;
+    last = now;
+    if (!g_flip_fn) {
+        if (!g_dlsym) return;
+        g_flip_fn = (panel_flip_fn)g_dlsym((void *)0,
+            "_ZN15ViewBaseProduct14isPanelFlippedEv");
+        if (!g_flip_fn) return;
+    }
+    f = g_flip_fn();
+    dx = f ? -388 : 0;                 /* 打开 → 左；合上 → 右 */
+    if (dx != g_panel_dx) {
+        g_panel_dx = dx;
+        if (ui.menu.visible) draw();
+    }
+    if (f != g_flip_state) {
+        char b[40];
+        int n = (int)lk_snprintf(b, sizeof b, "flip=%d dx=%d\n", f, dx);
+        long fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/panel2.txt", 0x441u, 0644u);
+        g_flip_state = f;
+        if (fd >= 0) {
+            sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)b, (uint32_t)n);
+            sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+        }
+    }
+}
+
 static int in_live_view(void)
 {
     int m, p, sp;
     if (!g_menu_stat) return 1;
-    if (usb_attached()) return 0;
+    if (usb_attached()) return 0;      /* USB 连接画面不显示按钮 */
     m = g_menu_stat();
     p = g_pb_stat ? g_pb_stat() : 0;
     sp = g_sp_stat ? g_sp_stat() : 0;
@@ -2140,6 +2181,9 @@ int a7c_look_attach_v1(void *system, unsigned tid, void *fn)
     dbg_mark('l');
     return 0;
 }
+
+/* 面板整体 X 偏移：-388 = 靠左（默认），0 = 靠右（原厂位置） */
+int g_panel_dx = -388;
 
 #define LOOK_FLAG "/tmp/jiritsu/look_open"
 static uint32_t look_flag_last;
@@ -2795,6 +2839,8 @@ static void tick(void *self)
     short x = 32767, y = 32767;
     ui.mouse_position(ui.system, 0, &x, &y);
     int state = ui.mouse_state(ui.system, 0, 0);
+
+    panel_probe();
 
     /* 左下角按钮：浮层或音效菜单打开时让位 */
     {

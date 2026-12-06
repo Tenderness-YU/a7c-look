@@ -15,7 +15,11 @@
  * 那边只有 A/B 和 Done 两个键（各 100 宽），我们三个键均分 408..620。 */
 /* 2026-12-06：整块面板从右侧搬到左侧。原来 x 396..628，现在 8..240。
  * 所有 X 常量都由 PANEL_DX 推出来，以后要挪整块只改这一个数。 */
-#define PANEL_DX (-388)
+/* 2026-12-07：改成运行时变量 —— 屏幕翻转时整块面板要跟着换边。
+ * 所有 X 常量都是「基准 + g_panel_dx」，在 place()/比较里运行时求值，
+ * 所以只改这一个变量，整块面板就整体平移。 */
+extern int g_panel_dx;
+#define PANEL_DX (g_panel_dx)
 
 #define PANEL_X0 (396 + PANEL_DX)     /* 8  */
 #define PANEL_Y0 14
