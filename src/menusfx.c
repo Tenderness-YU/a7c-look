@@ -1155,6 +1155,11 @@ static void sub_apply(int row, int k)
 
 #define LOOK_FLAG "/tmp/jiritsu/look_open"
 
+/* 浮层左下角的三横线按钮：写这个文件 = 请求打开音效菜单。
+ * 反过来我们把「菜单是否开着」写到固定地址，浮层据此隐藏按钮。 */
+#define MENU_REQ_PATH "/tmp/jiritsu/menu_open"
+#define MENU_OPEN_FLAG (*(volatile unsigned char *)0x0780DC72u)
+
 static void look_request(void)
 {
     long fd;
@@ -1338,6 +1343,7 @@ static void build_ui(void)
 static void toggle_ui(void)
 {
     g_visible = !g_visible;
+    MENU_OPEN_FLAG = g_visible ? 1u : 0u;
     if (layer_active) layer_active((void *)g_layer, (int)g_visible);
     if (g_visible && move_last) move_last((void *)g_layer);
     Ws("toggle -> "); Wdec(g_visible); NL();
@@ -1450,6 +1456,15 @@ static int my_sem(void *a, void *b, void *c, void *d)
             } else if (ms != 0) {
                 static int lastms;
                 if (lastms != ms) { lastms = ms; Ws("MS="); Wdec((u32)ms); NL(); }
+            }
+        }
+        /* 左下角按钮的请求：每 64 tick 看一次，菜单没开就打开 */
+        if ((n & 63u) == 0 && !g_visible) {
+            long rfd = sc3(SYS_open, (long)MENU_REQ_PATH, 0, 0);
+            if (rfd >= 0) {
+                sc3(SYS_close, rfd, 0, 0);
+                sc3(10, (long)MENU_REQ_PATH, 0, 0);
+                toggle_ui();
             }
         }
         /* 心跳：崩溃取证用（这条是唯一还能证明主循环活着的日志） */

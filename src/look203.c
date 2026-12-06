@@ -449,6 +449,8 @@ static struct {
     void *panels[LOOK_VISIBLE + 10], *accents[ADJ_COUNT];
     void *labels[ADJ_COUNT + 21];      /* L_ADJ(ADJ_COUNT-1) 用到 ADJ_COUNT+20 */
     void *adj_bg, *btn_tune, *btn_tune_label, *btn_back, *btn_back_label;
+    void *hamb_bg, *hamb_bar[3];       /* 左下角三横线按钮（常驻取景界面） */
+    int hamb_shown;
     void *adj_rows[ADJ_COUNT], *adj_labels[ADJ_COUNT * 2];
     void *adj_minus[ADJ_COUNT], *adj_plus[ADJ_COUNT];
     void *adj_minus_label[ADJ_COUNT], *adj_plus_label[ADJ_COUNT];
@@ -696,6 +698,15 @@ static void *make(int label)
         if (!*(void **)((unsigned char *)p + 0x1f4)) return 0;
     }
     ui.set_layer(p, &ui.layer_id);
+    return p;
+}
+
+/* 和 make() 一样，但绑到指定图层 —— 左下角按钮要挂在常驻的 ticker 图层上，
+ * 否则浮层收起时它也跟着消失。 */
+static void *make_in(int label, uint32_t *lid)
+{
+    void *p = make(label);
+    if (p) ui.set_layer(p, lid);
     return p;
 }
 
@@ -1606,17 +1617,20 @@ static void draw_chrome(void)
          * 之前为了排查「文字看不见」临时改成 255，问题定位到 labels 索引冲突后
          * 就该还回来 —— 不透明那块在取景画面上很扎眼。
          * 左侧 4 px 强调条保持 255：它是装饰线，透明了会糊成一片。 */
+        /* 提示窗右边缘留 4 px，宽 240 → x 396..636 */
+        enum { BADGE_X0 = 640 - 240 - 4 };
         static const unsigned char C_BADGE_BG[4] = { 10, 13, 18, UI_ALPHA };
         static const unsigned char C_BADGE_ACC[4] = { 234, 106, 28, 255 };
         dbg_mark('Z');
-        place(ui.panels[P_BADGE], 0, 0, 16, 240, 38);
+        /* 提示窗：原来贴左上角 (0,16)，面板搬到左侧后挪到右上 (396,16)。 */
+        place(ui.panels[P_BADGE], 0, BADGE_X0, 16, 240, 38);
         ui.set_color(ui.panels[P_BADGE], C_BADGE_BG);
-        place(ui.panels[P_BADGE_ACC], 0, 1, 17, 4, 36);
+        place(ui.panels[P_BADGE_ACC], 0, BADGE_X0 + 1, 17, 4, 36);
         ui.set_color(ui.panels[P_BADGE_ACC], C_BADGE_ACC);
         {
             int bw = text_px(ui.texts[10]);
             if (bw > 228) bw = 228;
-            place(ui.labels[L_BADGE], 1, 8, 20, bw, 28);
+            place(ui.labels[L_BADGE], 1, BADGE_X0 + 8, 20, bw, 28);
         }
         ui.set_text(ui.labels[L_BADGE], ui.texts[10]);
         dbg_mark('z');
@@ -1691,9 +1705,10 @@ static void draw_footer(const char *b1, const char *b2, const char *b3)
 static int hit_tab(int x, int y)
 {
     if (y < TAB_Y0 - 8 || y >= TAB_Y0 + TAB_H + 8) return -1;   /* 48..92 */
-    if (x >= 404 && x < 476) return 0;
-    if (x >= 477 && x < 548) return 1;
-    if (x >= 549 && x < 622) return 2;
+    /* 相对 TAB_X0 推导，面板整体挪动时自动跟随（原来写死 404/476/477/548/549/622） */
+    if (x >= TAB_X0 - 4 && x < TAB_X0 + 68) return 0;
+    if (x >= TAB_X0 + 69 && x < TAB_X0 + 140) return 1;
+    if (x >= TAB_X0 + 141 && x < TAB_X0 + 214) return 2;
     return -1;
 }
 
@@ -1877,6 +1892,40 @@ static void draw(void)
     draw_look_page();
 }
 
+/* ---- 左下角「三横线」按钮：代替长按 MENU 呼出音效菜单 ----
+ * 常驻在 ticker 图层（该图层一直 active），浮层或音效菜单打开时自动让位。
+ * 音效菜单由 menusfx 自己画，两个模块之间用一个固定地址 + 一个请求文件通信：
+ *   点按钮 → 写 /tmp/jiritsu/menu_open → menusfx 轮询到就打开自己的菜单
+ *   menusfx 打开/关闭时把 0x0780DC72 置 1/0 → 本按钮据此隐藏/显示
+ * 该地址在 libObj 的 .bss 尾部（基址固定 0x063BD000），两个模块都看得到。 */
+#define HAMB_X 12
+#define HAMB_Y 412
+#define HAMB_W 48
+#define HAMB_H 48
+#define MENU_REQ_PATH "/tmp/jiritsu/menu_open"
+#define MENU_OPEN_FLAG (*(volatile unsigned char *)(uintptr_t)0x0780DC72u)
+
+static void menu_open_request(void)
+{
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)MENU_REQ_PATH, 0x241u, 0644u);
+    if (fd < 0) return;
+    sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)"1", 1u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+}
+
+/* on=1 摆回左下角，on=0 挪到屏幕外（不 active 会连带影响别的层，所以用挪走） */
+static void hamb_layout(int on)
+{
+    int x = on ? HAMB_X : 1000;
+    int y = on ? HAMB_Y : 1000;
+    if (!ui.hamb_bg) return;
+    place(ui.hamb_bg, 0, x, y, on ? HAMB_W : 1, on ? HAMB_H : 1);
+    for (int i = 0; i < 3; i++) {
+        if (!ui.hamb_bar[i]) continue;
+        place(ui.hamb_bar[i], 0, x + 10, y + 14 + i * 8, on ? 28 : 1, on ? 3 : 1);
+    }
+}
+
 static void show(int active)
 {
     /* 不再每次 move_last：图层顺序在 init_ui 里定一次就够了。
@@ -1947,6 +1996,21 @@ static int init_ui(void)
     for (int i = 0; i < ADJ_COUNT * 2; i++) {
         ui.adj_labels[i] = make(1);
         if (!ui.adj_labels[i]) return -5;
+    }
+    /* 左下角三横线按钮：挂到常驻 ticker 图层 */
+    {
+        static const unsigned char C_HAMB_BG[4] = { 0, 0, 0, 26 };      /* 约 10% */
+        static const unsigned char C_HAMB_BAR[4] = { 255, 255, 255, 96 };
+        ui.hamb_bg = make_in(0, &ui.ticker_layer_id);
+        if (!ui.hamb_bg) return -5;
+        ui.set_color(ui.hamb_bg, C_HAMB_BG);
+        for (int i = 0; i < 3; i++) {
+            ui.hamb_bar[i] = make_in(0, &ui.ticker_layer_id);
+            if (!ui.hamb_bar[i]) return -5;
+            ui.set_color(ui.hamb_bar[i], C_HAMB_BAR);
+        }
+        ui.hamb_shown = 1;
+        hamb_layout(1);
     }
     dbg_mark('h');
     adj_hide();
@@ -2363,138 +2427,6 @@ static int safe_rd32(unsigned va, unsigned *out)
     return 0;
 }
 
-/* ---- 全局触控探测（只读，不改变任何相机状态） -------------------------
- * 触发：PC 端写 /tmp/jiritsu/touchprobe（内容随意），读到即执行并删除。
- * 输出：/tmp/jiritsu/touch.txt
- *
- * 目的：确认两件事
- *   1) 能否用 dlsym("ViewSettingMenuToInstance") 反推 viewUnified2 基址；
- *   2) MGR 的控件表里有多少个 PAS_MenuListTab。
- * 这是「直接操作菜单对象」的前置侦察：不调用 setTouchable、不写任何内存。
- *
- * 为什么用 dlsym 反推基址：浮层的 maps 表只存可读区间、不存路径，
- * 拿不到「哪段属于 viewUnified2」。而 ViewSettingMenuToInstance 是导出符号、
- * 模块内偏移已知（0x2dc1a1），减去它就是模块基址。
- *
- * 索引上限先取 0x40：get_widget 内部要查一张 0x2CC 项的表，
- * 传错 MGR 或越界都可能把 im.elf 打死。先小范围验证再放全量。
- */
-#define TPROBE_IN  "/tmp/jiritsu/touchprobe"
-#define TPROBE_OUT "/tmp/jiritsu/touch.txt"
-#define TPROBE_MAX 0x40u
-
-static void tprobe_log(const char *s, int n)
-{
-    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_OUT, 0x241u, 0644u);
-    if (fd >= 0) {
-        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)s, (uint32_t)n);
-        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
-    }
-}
-
-/* 追加写：dump 大量数据时用，避免每次覆盖 */
-static void tprobe_append(const char *s, int n)
-{
-    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_OUT, 0x441u, 0644u);
-    if (fd >= 0) {
-        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)s, (uint32_t)n);
-        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
-    }
-}
-
-static void tprobe_run(void)
-{
-    char buf[640];
-    int n = 0;
-    unsigned libobj = 0, menu = 0, vt = 0, slot = 0, root = 0;
-    void *pvm;
-
-    /* 每步都落盘：崩了也能看到最后到达哪一步 */
-#define TSTEP() do { tprobe_log(buf, n); } while (0)
-
-    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s0 start\n");
-    TSTEP();
-
-    g_map_n = 0;
-    maps_load();
-    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s1 maps=%d\n", g_map_n);
-    TSTEP();
-
-    pvm = g_dlsym ? g_dlsym((void *)0, "pViewManager") : 0;
-    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s2 pvm=%x\n", (unsigned)(uintptr_t)pvm);
-    TSTEP();
-    if (!pvm) return;
-
-    libobj = (unsigned)(uintptr_t)pvm - 0x148d34cu;
-    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s3 libobj=%x\n", libobj);
-    TSTEP();
-
-    {
-        typedef void *(*gw_fn)(unsigned, unsigned, unsigned, int *);
-        gw_fn gw = (gw_fn)(uintptr_t)(libobj + 0x5f05efu);
-        int err = -1;
-        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s4 calling getWidget\n");
-        TSTEP();
-        menu = (unsigned)(uintptr_t)gw(0xaadca2c7u, 0xdfdc8dddu, 0xa056f604u, &err);
-        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n,
-                              "s5 menu=%x err=%d\n", menu, err);
-        TSTEP();
-    }
-    if (!menu || menu < 0x1000u) return;
-
-    if (safe_rd32(menu, &vt) && vt > 0x1000u) {
-        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s6 vt=%x\n", vt);
-        TSTEP();
-        if (safe_rd32(vt + 0x194u, &slot)) {
-            n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s7 slot194=%x\n", slot);
-            TSTEP();
-        }
-    }
-
-    if (safe_rd32(menu + 0x186acu, &root) && root > 0x1000u) {
-        unsigned rv = 0;
-        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s8 root=%x\n", root);
-        TSTEP();
-        if (safe_rd32(root, &rv))
-            n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "s9 root_vt=%x\n", rv);
-    }
-
-    /* ---- dump menu 前 0x200：找 View / EventManager 指针 ---- */
-    {
-        char chunk[256];
-        int cn = 0, i;
-        n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "sB menu_dump=%x\n", menu);
-        TSTEP();
-        for (i = 0; i < 0x200; i += 4) {
-            unsigned v = 0;
-            if (!safe_rd32(menu + (unsigned)i, &v)) continue;
-            if (!v) continue;
-            cn += (int)lk_snprintf(chunk + cn, sizeof chunk - (size_t)cn,
-                                   "m%02x=%x\n", i, v);
-            if (cn > 200) { tprobe_append(chunk, cn); cn = 0; }
-        }
-        if (cn > 0) tprobe_append(chunk, cn);
-    }
-
-    n = 0;
-    n += (int)lk_snprintf(buf + n, sizeof buf - (size_t)n, "sA done\n");
-    tprobe_append(buf, n);
-#undef TSTEP
-}
-
-static void tprobe_poll(uint32_t now)
-{
-    static uint32_t last;
-    long fd;
-    if ((uint32_t)(now - last) < 1000u) return;
-    last = now;
-    fd = sys3(SYS_open, (uint32_t)(uintptr_t)TPROBE_IN, 0u, 0u);
-    if (fd < 0) return;
-    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
-    sys3(SYS_unlink, (uint32_t)(uintptr_t)TPROBE_IN, 0u, 0u);
-    tprobe_run();
-}
-
 static void vmb_put(const char *s)
 {
     while (*s && g_vm_len < (int)sizeof g_vmbuf - 1) g_vmbuf[g_vm_len++] = *s++;
@@ -2762,7 +2694,6 @@ static void tick(void *self)
 
     check_look_flag(now);
     tp_poll(now);
-    tprobe_poll(now);
     vmd_poll(now);
     act_poll(now);
 
@@ -2786,8 +2717,22 @@ static void tick(void *self)
     short x = 32767, y = 32767;
     ui.mouse_position(ui.system, 0, &x, &y);
     int state = ui.mouse_state(ui.system, 0, 0);
+
+    /* 左下角按钮：浮层或音效菜单打开时让位 */
+    {
+        int want = (!ui.menu.visible && !MENU_OPEN_FLAG);
+        if (want != ui.hamb_shown) { ui.hamb_shown = want; hamb_layout(want); }
+    }
+
     if ((uint32_t)state != ui.last_touch) {
         ui.last_touch = (uint32_t)state;
+        /* 点左下角按钮 = 请求音效菜单（由 menusfx 轮询 menu_open 后打开） */
+        if (!ui.menu.visible && state == 5 && !MENU_OPEN_FLAG &&
+            x >= HAMB_X && x < HAMB_X + HAMB_W &&
+            y >= HAMB_Y && y < HAMB_Y + HAMB_H) {
+            dbg_mark('H');
+            menu_open_request();
+        }
         if (ui.menu.visible && (state == 5 || state == 6)) {
             trace_event(state, x, y);
             a7c_look_dbg_v1[1]++;
@@ -2827,10 +2772,10 @@ static void tick(void *self)
                     }
                 }
             } else if (state == 5) {
-                if (x < PANEL_X0) {
-                    /* 左侧是取景区：**不再**用「点它关闭浮层」。
-                     * 那一下同时会被相机当成对焦操作，用户反馈「想关浮层结果
-                     * 对焦跑掉了」。现在这里什么都不做，关浮层只走 MENU 键。 */
+                if (x >= PANEL_X0 + PANEL_W) {
+                    /* 面板右侧是取景区（2026-12-06 面板搬到左侧后）：**不再**用
+                     * 「点它关闭浮层」。那一下同时会被相机当成对焦操作，用户反馈
+                     * 「想关浮层结果对焦跑掉了」。现在这里什么都不做，关浮层只走 MENU 键。 */
                     g_pend_tab = -1; g_pend_bar = 0; g_pend_sld = 0; g_pend_row = -1;
                     g_pend_adj = -1; g_pend_btn = 0;
                     return;

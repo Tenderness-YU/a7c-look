@@ -13,48 +13,52 @@
  *   强度行 y 348..392（减号 408..440, 加号 584..616）
  *   底部按钮 y 404..444
  * 那边只有 A/B 和 Done 两个键（各 100 宽），我们三个键均分 408..620。 */
-#define PANEL_X0 396
+/* 2026-12-06：整块面板从右侧搬到左侧。原来 x 396..628，现在 8..240。
+ * 所有 X 常量都由 PANEL_DX 推出来，以后要挪整块只改这一个数。 */
+#define PANEL_DX (-388)
+
+#define PANEL_X0 (396 + PANEL_DX)     /* 8  */
 #define PANEL_Y0 14
 #define PANEL_W  232
 #define PANEL_H  452
 
-#define TAB_X0 408
+#define TAB_X0 (408 + PANEL_DX)       /* 20 */
 #define TAB_W  66
 #define TAB_GAP 5
 #define TAB_Y0 56
 #define TAB_H  28
 
-#define STRIP_X0 408
-#define STRIP_X1 616
+#define STRIP_X0 (408 + PANEL_DX)     /* 20 */
+#define STRIP_X1 (616 + PANEL_DX)     /* 228 */
 #define STRIP_Y0 100
 #define STRIP_STEP 40
 #define STRIP_CELL_H 36
 
 #define SLD_Y0 348
 #define SLD_Y1 392
-#define SLD_MINUS_X0 404
-#define SLD_MINUS_X1 448
+#define SLD_MINUS_X0 (404 + PANEL_DX) /* 16 */
+#define SLD_MINUS_X1 (448 + PANEL_DX) /* 60 */
 /* 加号热区：原来 576..622，但屏幕最右约 20 px 是触摸死区（620+），
  * 实际可用只剩 44 px，手指很难点中。整体左移到 544..616，热区 72 px。 */
-#define SLD_PLUS_X0 544
-#define SLD_PLUS_X1 616
+#define SLD_PLUS_X0 (544 + PANEL_DX)  /* 156 */
+#define SLD_PLUS_X1 (616 + PANEL_DX)  /* 228 */
 
-#define BTN_PREV_X0 408
-#define BTN_PREV_X1 476
+#define BTN_PREV_X0 (408 + PANEL_DX)  /* 20 */
+#define BTN_PREV_X1 (476 + PANEL_DX)  /* 88 */
 #define BTN_PREV_Y0 404
 #define BTN_PREV_Y1 444
-#define BTN_NEXT_X0 480
-#define BTN_NEXT_X1 548
+#define BTN_NEXT_X0 (480 + PANEL_DX)  /* 92 */
+#define BTN_NEXT_X1 (548 + PANEL_DX)  /* 160 */
 #define BTN_NEXT_Y0 404
 #define BTN_NEXT_Y1 444
-#define BTN_EXIT_X0 552
-#define BTN_EXIT_X1 620
+#define BTN_EXIT_X0 (552 + PANEL_DX)  /* 164 */
+#define BTN_EXIT_X1 (620 + PANEL_DX)  /* 232 */
 #define BTN_EXIT_Y0 404
 #define BTN_EXIT_Y1 444
 
 /* 保留给滚动条/旧代码引用（新版式不用） */
-#define BAR_X0 620
-#define BAR_X1 626
+#define BAR_X0 (620 + PANEL_DX)
+#define BAR_X1 (626 + PANEL_DX)
 #define BAR_Y0 100
 #define BAR_Y1 335
 
