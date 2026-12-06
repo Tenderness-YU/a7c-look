@@ -96,6 +96,7 @@ static long sys6(unsigned nr, uint32_t a1, uint32_t a2, uint32_t a3,
 #define SYS_mmap 192u
 #define SYS_gettid 224u
 #define SYS_clock_gettime 263u
+#define SYS_mprotect 125u
 #define SYS_pread64 180u
 #define O_WRONLY_CREAT_APPEND 0x441u
 #define PROT_RW 3u
@@ -1993,39 +1994,48 @@ static int usb_attached(void)
     return cached;
 }
 
-/* ---- 屏幕开合 → 面板换边 ----
- * 实测（ui362 采样）：ViewBaseProduct::isPanelFlipped() 稳定返回
- *   0 = 合上（贴机身背面）      1 = 打开（翻到左侧）
- * 需求：打开时面板在左（-388），合上时面板在右（0，原厂位置）。
- * 该函数不用 this，可无参直接调（反汇编确认）。 */
-typedef int (*panel_flip_fn)(void);
-static panel_flip_fn g_flip_fn;
-static int g_flip_state = -1;
+/* ---- 屏幕姿势 → 面板换边 ----
+ * 实测结论（2026-12-07 凌晨）：
+ *   - ViewBaseProduct::isPanelFlipped() / CmnViewFocus::isPanelRotated()
+ *     都是**界面状态**判断，自拍位照样返回 0，不能用。
+ *   - CmnPanelCommonPattern::getPanelDisplayPattern() 的 7/6 才是真的跟着
+ *     屏幕开合变（panel.txt 里 7↔6 稳定交替）。
+ * 固件只区分两态，三态（贴机身/翻出/自拍）拿不到。 */
+typedef void *(*panel_inst_fn)(void);
+typedef int (*panel_pat_fn)(void *);
+static panel_inst_fn g_panel_inst;
+static panel_pat_fn g_panel_pat;
+static int g_panel_state = -1;
 
 static void panel_probe(void)
 {
     static unsigned last;
     unsigned now = now_ms();
-    int f, dx;
+    void *inst;
+    int v, dx;
     if ((unsigned)(now - last) < 200u) return;
     last = now;
-    if (!g_flip_fn) {
+    if (!g_panel_pat) {
         if (!g_dlsym) return;
-        g_flip_fn = (panel_flip_fn)g_dlsym((void *)0,
-            "_ZN15ViewBaseProduct14isPanelFlippedEv");
-        if (!g_flip_fn) return;
+        g_panel_inst = (panel_inst_fn)g_dlsym((void *)0,
+            "_ZN21CmnPanelCommonPattern11getInstanceEv");
+        g_panel_pat = (panel_pat_fn)g_dlsym((void *)0,
+            "_ZN21CmnPanelCommonPattern22getPanelDisplayPatternEv");
+        if (!g_panel_pat) return;
     }
-    f = g_flip_fn();
-    dx = f ? -388 : 0;                 /* 打开 → 左；合上 → 右 */
+    inst = g_panel_inst ? g_panel_inst() : 0;
+    if (!inst) return;
+    v = g_panel_pat(inst);
+    dx = (v == 6) ? -388 : 0;          /* 6 = 打开 → 左；7 = 合上 → 右 */
     if (dx != g_panel_dx) {
         g_panel_dx = dx;
         if (ui.menu.visible) draw();
     }
-    if (f != g_flip_state) {
+    if (v != g_panel_state) {
         char b[40];
-        int n = (int)lk_snprintf(b, sizeof b, "flip=%d dx=%d\n", f, dx);
+        int n = (int)lk_snprintf(b, sizeof b, "pat=%d dx=%d\n", v, dx);
         long fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/panel2.txt", 0x441u, 0644u);
-        g_flip_state = f;
+        g_panel_state = v;
         if (fd >= 0) {
             sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)b, (uint32_t)n);
             sys3(SYS_close, (uint32_t)fd, 0u, 0u);
@@ -2846,6 +2856,23 @@ static void tick(void *self)
     {
         int want = (!ui.menu.visible && !MENU_OPEN_FLAG && in_live_view());
         if (want != ui.hamb_shown) { ui.hamb_shown = want; hamb_layout(want); }
+    }
+
+    /* 触摸坐标探针：按下时把 原始坐标 + flip/rot 记下来，
+     * 用来判断自拍位是否会镜像坐标。 */
+    if (state == 5) {
+        static int lx = -999, ly = -999;
+        if (x != lx || y != ly) {
+            char b[64];
+            int n = (int)lk_snprintf(b, sizeof b, "pat=%d x=%d y=%d\n",
+                                     g_panel_state, (int)x, (int)y);
+            long fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/touch.txt", 0x441u, 0644u);
+            lx = x; ly = y;
+            if (fd >= 0) {
+                sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)b, (uint32_t)n);
+                sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+            }
+        }
     }
 
     if ((uint32_t)state != ui.last_touch) {
