@@ -217,9 +217,12 @@ int main(int argc, char **argv)
 
     u32 digest = le32(g_file + tot - 4);
 
-    /* 已经灌过同一份 bundle 就直接选槽，不重开事务 */
-    long m = sc3(SYS_WRITE, FD_CATALOG, (long)digest, CAT_MATCH);
-    out("catalog match rc="); out_num(m); out("\n");
+    /* 不再用 MATCH 走"已驻留就跳过"：实测两份内容完全不同的 bundle 能算出
+     * 同一个 CRC32（39696 B、18216 字节不同，尾部 CRC 都是 bf02c312），
+     * 一旦撞上就会误判"已驻留"而不加载，换包等于没换。反过来也一样：
+     * 内容相同但 CRC 不同会白灌一次。所以**一律真灌**，几毫秒的代价。 */
+    long m = -1;   /* 故意不进 MATCH 分支，保留变量避免下面的判断失效 */
+    out("catalog match disabled, force load\n");
     if (m == 0) {
         out("already resident, skip load\n");
     } else {

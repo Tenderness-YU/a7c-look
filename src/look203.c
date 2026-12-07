@@ -908,13 +908,25 @@ static char g_lut_root[40] = LUT_DIR;
 #define DIGEST_PATH "/setting/zvc/a7c_digest"
 #define BUILTIN_RAW "/setting/zvc/builtin18.raw"
 #define BUILTIN_CNT 18
-#define BUILTIN_DIGEST 0xcc430a8bu   /* crc32(36864 B raw)，PC 端算好写死 */
+#define BUILTIN_DIGEST 0x8dc87a21u   /* crc32(36864 B raw)，PC 端算好写死 */
 
+/* 2026-12-07：换成上游 default-18-film 的 18 档（富士/理光/徕卡/柯达/800T），
+ * 名字用上游 short_names.h 的通俗简称。顺序必须和 raw 的 18 个报文一一对应。 */
 static const char *const BUILTIN_NAMES[BUILTIN_CNT] = {
-    "ST 标准", "PT 人像", "NT 中性", "FL 胶片", "FL2", "FL3",
-    "IN 即刻", "SH 高调", "ClassicChrome", "ClassicNeg", "NostalgicNeg",
-    "Astia", "Velvia", "ProNegHi", "ProNegStd", "Provia",
-    "GR_Positive", "GR_Negative"
+    "FL", "FL2", "FL3", "IN", "PT",
+    "å¯å£« Pro",                    /* 富士 Pro */
+    "å¯å£« CC",                     /* 富士 CC */
+    "å¯å£« NC",                     /* 富士 NC */
+    "å¯å£« RA",                     /* 富士 RA */
+    "å¯å£« NN",                     /* 富士 NN */
+    "å¯å£« AC",                     /* 富士 AC */
+    "GR æ­£ç",                     /* GR 正片 */
+    "GR è´ç",                     /* GR 负片 */
+    "å¾å¡ M9",                     /* 徕卡 M9 */
+    "æ¯è¾¾ P400",                   /* 柯达 P400 */
+    "æ¯è¾¾ G200",                   /* 柯达 G200 */
+    "æ¯è¾¾ 2383",                   /* 柯达 2383 */
+    "CineStill 800T"
 };
 #define LUT_MAX     18
 #define LUT_NAME    40
