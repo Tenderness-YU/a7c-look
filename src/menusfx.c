@@ -930,9 +930,10 @@ static void page_render(void)
     g_vbuf[NITEMS][0] = 0;
     lab_set(g_rowlab[NITEMS], g_buf[NITEMS]);
     lab_set(g_vallab[NITEMS], g_vbuf[NITEMS]);
-    { float bp[2], lp[2];                   /* 显示右下角返回按钮 */
+    { float bp[2], lp[2];                   /* 右下角按钮：一级=关闭，二级=返回 */
       bp[0] = BACK_X; bp[1] = BACK_Y;
       lp[0] = BACK_X + 34.0f; lp[1] = BACK_Y + 6.0f;
+      lab_set(g_backlab, "å³é­");   /* 关闭 */
       if (g_backp) set_pos((void *)g_backp, bp);
       if (g_backlab) set_pos((void *)g_backlab, lp); }
 }
@@ -1238,6 +1239,13 @@ static void on_touch(int x, int y)
        里（y=415 时 row=6 > NITEMS，会被提前丢弃） */
     if (g_page == 1 && y >= 350.0f) {
         g_page = 0; set_row(0); page_render(); Ws("p0\n");
+        return;
+    }
+    /* 一级页右下角按钮 = 关闭整个菜单（原来这个位置的「返回」点了没反应，
+     * 因为 row=(y-76)/52 算出来 > NITEMS 被丢弃）。 */
+    if (g_page == 0 && y >= 350.0f && x >= (int)BACK_X) {
+        toggle_ui();
+        Ws("close\n");
         return;
     }
 
