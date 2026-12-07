@@ -2153,7 +2153,7 @@ static struct {
     int on;
     int n, total;
     int step;          /* 1..7 */
-    unsigned shot_ms, settle_ms;
+    unsigned shot_ms, settle_ms, delay;
     unsigned t;        /* 下一动作的时间点 */
     int phase;         /* 0=发拍照 1=抬起 2=步进按下 3=步进抬起 9=结束 */
 } g_bkt;
@@ -2195,9 +2195,9 @@ static int send_key(uint32_t key, uint32_t st, uint32_t ex)
 /* 解析 "N,L,shot,settle" → 填 g_bkt；成功返回 1 */
 static int bkt_parse(const char *s)
 {
-    int v[4] = { 0, 0, 0, 0 };
+    int v[5] = { 0, 0, 0, 0, 0 };
     int k = 0;
-    while (*s && k < 4) {
+    while (*s && k < 5) {
         int x = 0, got = 0;
         while (*s >= '0' && *s <= '9') { x = x * 10 + (*s - '0'); s++; got = 1; }
         if (!got) break;
@@ -2205,6 +2205,7 @@ static int bkt_parse(const char *s)
         if (*s == ',') s++;
     }
     if (k < 4) return 0;
+    g_bkt.delay = (k >= 5 && v[4] >= 0) ? (unsigned)v[4] : 0u;
     if (v[0] < 1 || v[0] > 40) return 0;
     if (v[1] < 1 || v[1] > 7) return 0;
     if (v[2] < 200 || v[3] < 100) return 0;
@@ -2232,7 +2233,8 @@ static void bkt_poll(unsigned now)
         g_bkt.on = 1;
         g_bkt.n = 0;
         g_bkt.phase = 0;
-        g_bkt.t = now + ((g_usb_type == 1) ? 8000u : 3000u);   /* USB 在线时留 8 秒给人拔线，离线时 3 秒倒计时（给人端稳相机） */
+        g_bkt.t = now + (g_bkt.delay ? g_bkt.delay
+                                       : ((g_usb_type == 1) ? 8000u : 3000u));   /* USB 在线时留 8 秒给人拔线，离线时 3 秒倒计时（给人端稳相机） */
         bkt_log("start", g_bkt.total, g_bkt.step);
         return;
     }

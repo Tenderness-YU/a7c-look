@@ -559,7 +559,7 @@ static u32 g_vallab[NROWS + 1];
 static char g_buf[NROWS + 1][40];
 static char g_vbuf[NROWS + 1][24];
 /* g_val[NROWS] 已删除：行文本改由 item_cur() 实时取值 */
-static u32 g_subrow[4], g_sublab[4], g_subp;
+static u32 g_subrow[5], g_sublab[5], g_subp;
 static char g_subbuf[4][24];
 static int g_sub_open = -1;      /* -1=关闭，否则是正在编辑的主菜单行号 */
 static int g_sub_page;           /* 「当前音效」当前页（每页 SUB_PER_PAGE 项） */
@@ -572,7 +572,7 @@ static int g_cur = -1;
  * 全部预先算成常量。 */
 static const float ROW_LY[NROWS] = { 72.0f, 124.0f, 176.0f, 228.0f, 280.0f };
 static const float HL_Y[NROWS]   = { 70.0f, 122.0f, 174.0f, 226.0f, 278.0f };
-static const float SUB_LY[4]     = { 74.0f, 126.0f, 178.0f, 230.0f };
+static const float SUB_LY[5]     = { 74.0f, 126.0f, 178.0f, 230.0f, 282.0f };
 
 
 /* 返回按钮（右下角，避开触摸死区 x82~383 / y58~415） */
@@ -762,6 +762,7 @@ static void toggle_ui(void);   /* 后面才定义 */
 static int g_bkt_n = 15;
 static int g_bkt_step = 2;
 static int g_bkt_wait = 1500;
+static int g_bkt_delay = 3000;   /* 点「开始」后的倒计时 ms */
 
 static void app_num(char *d, int v)
 {
@@ -780,6 +781,7 @@ static void bkt_sub_text(int k, char *d)
     if (k == 0)      p = "张数 ";
     else if (k == 1) p = "步进 ";
     else if (k == 2) p = "间隔 ";
+    else if (k == 3) p = "倒计时 ";
     else             p = "开始";
     while (*p) d[q++] = *p++;
     if (k == 0) { app_num(d + q, g_bkt_n); }
@@ -789,6 +791,12 @@ static void bkt_sub_text(int k, char *d)
         while (d[q]) q++;
         d[q++] = '.';
         d[q++] = (char)('0' + (g_bkt_wait / 100) % 10);
+        d[q++] = 's';
+        d[q] = 0;
+    }
+    else if (k == 3) {
+        app_num(d + q, g_bkt_delay / 1000);
+        while (d[q]) q++;
         d[q++] = 's';
         d[q] = 0;
     }
@@ -806,6 +814,8 @@ static void bkt_start(void)
     b[n++] = '9'; b[n++] = '0'; b[n++] = '0';
     b[n++] = ',';
     app_num(b + n, g_bkt_wait);  while (b[n]) n++;
+    b[n++] = ',';
+    app_num(b + n, g_bkt_delay); while (b[n]) n++;
     sc3(SYS_unlink, (long)"/tmp/jiritsu/bkt", 0, 0);
     f = sc3(SYS_open, (long)"/tmp/jiritsu/bkt", 0x241, 0644);
     if (f < 0) return;
@@ -1146,7 +1156,7 @@ static void sub_show(int row)
     int n = item_nval(row), cur = item_cur(row), k;
     int multi = (row == ROW_CUR && cur_pages() > 1);
     int bkt = (g_page == 0 && row == 2);
-    if (bkt) { n = 4; cur = -1; multi = 0; }
+    if (bkt) { n = 5; cur = -1; multi = 0; }
 
 
     /* 整列背景：高度按选项数（4 行满高，少则按实际） */
@@ -1157,7 +1167,7 @@ static void sub_show(int row)
         set_pos((void *)g_subp, bp);
     }
 
-    for (k = 0; k < 4; k++) {
+    for (k = 0; k < 5; k++) {
         int gi = -1, hide = 0;
         if (k >= n) hide = 1;
         else if (multi && k < SUB_PER_PAGE) {
@@ -1234,6 +1244,11 @@ static void sub_apply(int row, int k)
             int i, nx = 0;
             for (i = 0; i < 5; i++) if (W[i] == g_bkt_wait) { nx = (i + 1) % 5; break; }
             g_bkt_wait = W[nx];
+        } else if (k == 3) {
+            static const int D[4] = { 1000, 3000, 5000, 8000 };
+            int i, nx = 0;
+            for (i = 0; i < 4; i++) if (D[i] == g_bkt_delay) { nx = (i + 1) % 4; break; }
+            g_bkt_delay = D[nx];
         } else {
             bkt_start();
             sub_hide();
@@ -1295,7 +1310,7 @@ static void on_touch(int x, int y)
 
 
     if (g_sub_open >= 0) {                     /* 小浮窗优先 */
-        int n = (g_page == 0 && g_sub_open == 2) ? 4 : item_nval(g_sub_open);
+        int n = (g_page == 0 && g_sub_open == 2) ? 5 : item_nval(g_sub_open);
         if (x >= 419 && x <= 604) {
             if (y >= SUB_Y0) {
                 k = (y - SUB_Y0) / SUB_STRIDE;
@@ -1457,8 +1472,8 @@ static void build_ui(void)
     set_row(0);
 
     if (move_last) move_last((void *)g_layer);
-    g_subp = make_panel(-2000.0f, 0.0f, SUB_W, 216.0f, g_subpanel_bg);
-    for (i = 0; i < 4; i++) {
+    g_subp = make_panel(-2000.0f, 0.0f, SUB_W, 268.0f, g_subpanel_bg);
+    for (i = 0; i < 5; i++) {
         g_subrow[i] = make_panel(-2000.0f, 0.0f, SUB_W, 44.0f, g_subbg);
         g_sublab[i] = make_label(" ", -2000.0f, 0.0f, 162.0f, 40.0f);
     }
