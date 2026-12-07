@@ -2232,7 +2232,7 @@ static void bkt_poll(unsigned now)
         g_bkt.on = 1;
         g_bkt.n = 0;
         g_bkt.phase = 0;
-        g_bkt.t = now + ((g_usb_type == 1) ? 8000u : 400u);   /* USB 在线时留 8 秒给人拔线，离线时 0.4 秒即开始 */
+        g_bkt.t = now + ((g_usb_type == 1) ? 8000u : 3000u);   /* USB 在线时留 8 秒给人拔线，离线时 3 秒倒计时（给人端稳相机） */
         bkt_log("start", g_bkt.total, g_bkt.step);
         return;
     }

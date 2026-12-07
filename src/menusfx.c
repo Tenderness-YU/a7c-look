@@ -1145,8 +1145,9 @@ static void sub_show(int row)
     float pp[2], lp[2];
     int n = item_nval(row), cur = item_cur(row), k;
     int multi = (row == ROW_CUR && cur_pages() > 1);
-    int bkt = (g_page == 0 && row == 2);      /* 一级页第 3 行 = 对焦包围 */
+    int bkt = (g_page == 0 && row == 2);
     if (bkt) { n = 4; cur = -1; multi = 0; }
+
 
     /* 整列背景：高度按选项数（4 行满高，少则按实际） */
     if (g_subp) {
@@ -1181,18 +1182,20 @@ static void sub_show(int row)
                 d[0] = ' ';
                 d[1] = ' ';
                 bkt_sub_text(k, d + 2);
-            } else if (multi && k == SUB_PER_PAGE) {  /* 第 4 格：翻页键 */
-                v = ((g_sub_page + 1) >= cur_pages())
-                    ? "\xE4\xB8\x8A\xE4\xB8\x80\xE9\xA1\xB5"      /* 上一页 */
-                    : "\xE4\xB8\x8B\xE4\xB8\x80\xE9\xA1\xB5";     /* 下一页 */
             } else {
-                v = item_val_name(row, gi);
-                mark = (gi == cur);
+                if (multi && k == SUB_PER_PAGE) {     /* 第 4 格：翻页键 */
+                    v = ((g_sub_page + 1) >= cur_pages())
+                        ? "\xE4\xB8\x8A\xE4\xB8\x80\xE9\xA1\xB5"
+                        : "\xE4\xB8\x8B\xE4\xB8\x80\xE9\xA1\xB5";
+                } else {
+                    v = item_val_name(row, gi);
+                    mark = (gi == cur);
+                }
+                d[q++] = mark ? '>' : ' ';
+                d[q++] = ' ';
+                while (*v && q < 22) d[q++] = *v++;
+                d[q] = 0;
             }
-            d[q++] = mark ? '>' : ' ';
-            d[q++] = ' ';
-            while (*v && q < 22) d[q++] = *v++;
-            d[q] = 0;
         }
         pp[0] = SUB_X; pp[1] = SUB_LY[k];
         if (g_subrow[k]) set_pos((void *)g_subrow[k], pp);
