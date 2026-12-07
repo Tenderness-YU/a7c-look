@@ -922,7 +922,7 @@ static void page_render(void)
         copy_str(g_vbuf[1], 24, ">");
         lab_set(g_rowlab[1], g_buf[1]);
         lab_set(g_vallab[1], g_vbuf[1]);
-        copy_str(g_buf[2], 40, "  å¯¹ç¦åå´");   /* 对焦包围 */
+        copy_str(g_buf[2], 40, "  对焦包围");   /* 对焦包围 */
         copy_str(g_vbuf[2], 24, ">");
         lab_set(g_rowlab[2], g_buf[2]);
         lab_set(g_vallab[2], g_vbuf[2]);
