@@ -919,7 +919,7 @@ static void page_render(void)
         /* 首页也显示右下角按钮，文字「关闭」 */
         { float bp[2], lp[2];
           bp[0] = BACK_X; bp[1] = BACK_Y;
-          lp[0] = BACK_X + 34.0f; lp[1] = BACK_Y + 6.0f;
+          lp[0] = BACK_X + 18.0f; lp[1] = BACK_Y + 6.0f;
           lab_set(g_backlab, "\xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
           if (g_backp) set_pos((void *)g_backp, bp);
           if (g_backlab) set_pos((void *)g_backlab, lp); }
@@ -936,7 +936,7 @@ static void page_render(void)
     lab_set(g_vallab[NITEMS], g_vbuf[NITEMS]);
     { float bp[2], lp[2];                   /* 右下角按钮：一级=关闭，二级=返回 */
       bp[0] = BACK_X; bp[1] = BACK_Y;
-      lp[0] = BACK_X + 34.0f; lp[1] = BACK_Y + 6.0f;
+      lp[0] = BACK_X + 18.0f; lp[1] = BACK_Y + 6.0f;
       lab_set(g_backlab, "\xE8\xBF\x94\xE5\x9B\x9E");   /* 返回 */   /* 关闭 */
       if (g_backp) set_pos((void *)g_backp, bp);
       if (g_backlab) set_pos((void *)g_backlab, lp); }
@@ -1374,7 +1374,7 @@ static void build_ui(void)
         g_sublab[i] = make_label(" ", -2000.0f, 0.0f, 162.0f, 40.0f);
     }
     g_backp = make_panel(BACK_X, BACK_Y, BACK_W, BACK_H, g_subbg);
-    g_backlab = make_label("\xE8\xBF\x94\xE5\x9B\x9E", BACK_X + 34.0f, BACK_Y + 6.0f, 60.0f, 32.0f);
+    g_backlab = make_label("\xE8\xBF\x94\xE5\x9B\x9E", BACK_X + 18.0f, BACK_Y + 6.0f, 60.0f, 32.0f);
     page_render();
     Ws("ui r="); Wdec(NROWS); Ws("\n");
 }
