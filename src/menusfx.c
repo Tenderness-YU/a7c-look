@@ -911,7 +911,11 @@ static void page_render(void)
         copy_str(g_vbuf[2], 24, g_vbuf[NITEMS]);
         lab_set(g_rowlab[2], g_buf[2]);
         lab_set(g_vallab[2], g_vbuf[2]);
-        for (i = 3; i <= NITEMS; i++) {         /* 清 3..4 */
+        copy_str(g_buf[3], 40, "  \xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
+        g_vbuf[3][0] = 0;
+        lab_set(g_rowlab[3], g_buf[3]);
+        lab_set(g_vallab[3], g_vbuf[3]);
+        for (i = 4; i <= NITEMS; i++) {
             g_buf[i][0] = 0; g_vbuf[i][0] = 0;
             lab_set(g_rowlab[i], g_buf[i]);
             lab_set(g_vallab[i], g_vbuf[i]);
@@ -926,14 +930,14 @@ static void page_render(void)
         lab_set(g_rowlab[i], g_buf[i]);
         lab_set(g_vallab[i], g_vbuf[i]);
     }
-    copy_str(g_buf[NITEMS], 40, "  \xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
+    copy_str(g_buf[NITEMS], 40, "");
     g_vbuf[NITEMS][0] = 0;
     lab_set(g_rowlab[NITEMS], g_buf[NITEMS]);
     lab_set(g_vallab[NITEMS], g_vbuf[NITEMS]);
     { float bp[2], lp[2];                   /* 右下角按钮：一级=关闭，二级=返回 */
       bp[0] = BACK_X; bp[1] = BACK_Y;
       lp[0] = BACK_X + 34.0f; lp[1] = BACK_Y + 6.0f;
-      lab_set(g_backlab, "å³é­");   /* 关闭 */
+      lab_set(g_backlab, "\xE8\xBF\x94\xE5\x9B\x9E");   /* 返回 */   /* 关闭 */
       if (g_backp) set_pos((void *)g_backp, bp);
       if (g_backlab) set_pos((void *)g_backlab, lp); }
 }
@@ -1265,7 +1269,7 @@ static void on_touch(int x, int y)
         } else if (row == 2) {                  /* 主题下移到第 3 行 */
             set_row(2);
             sub_open(NITEMS);
-        } else if (row == NITEMS) {             /* 第 5 行「关闭」 */
+        } else if (row == 3) {                  /* 第 4 行「关闭」 */
             toggle_ui();
         } else {
             NL();
