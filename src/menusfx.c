@@ -556,10 +556,16 @@ static u32 g_bg, g_acc, g_hl;
 
 static u32 g_rowlab[NROWS + 1];
 static u32 g_vallab[NROWS + 1];
-static char g_buf[NROWS + 1][40];
-static char g_vbuf[NROWS + 1][24];
+static char g_buf[9][40];   /* 宫格 9 格 */
+static char g_vbuf[9][24];
 /* g_val[NROWS] 已删除：行文本改由 item_cur() 实时取值 */
 static u32 g_subrow[5], g_sublab[5], g_subp;
+/* ===== 九宫格布局 =====
+ * 3 列 × 3 行：上 6 格功能，下 3 格固定「上一页 / 下一页 / 关闭」。
+ * 坐标用静态表，避免运行期 int->float（softfp 会走 libcall）。 */
+static const float TILE_X[3] = { 6.0f, 144.0f, 282.0f };
+static const float TILE_Y[3] = { 58.0f, 184.0f, 310.0f };
+static u32 g_tile[9], g_tit[9], g_val[9];
 static char g_subbuf[4][24];
 static int g_sub_open = -1;      /* -1=关闭，否则是正在编辑的主菜单行号 */
 static int g_sub_page;           /* 「当前音效」当前页（每页 SUB_PER_PAGE 项） */
@@ -961,56 +967,54 @@ static void row_text(int i)
  * g_page=1：电子快门页，五个功能 + 返回 */
 static volatile int g_page;
 
+static void tile_text(int i, const char *t, const char *v)
+{
+    copy_str(g_buf[i], 40, t);
+    copy_str(g_vbuf[i], 24, v);
+    lab_set(g_tit[i], g_buf[i]);
+    lab_set(g_val[i], g_vbuf[i]);
+}
+
+static void grid_paint(void)
+{
+    const struct m7c_theme *t = &THEMES[g_theme];
+    int i;
+    for (i = 0; i < 9; i++) {
+        if (!g_tile[i] || !set_color) continue;
+        set_color((void *)g_tile[i], (i >= 6) ? t->bg : t->hl);
+    }
+}
+
+static void bkt_cnt_text(char *d)
+{
+    int q = 0;
+    app_num(d, g_bkt_n);
+    while (d[q]) q++;
+    d[q++] = ' ';
+    d[q++] = (char)0xE5; d[q++] = (char)0xBC; d[q++] = (char)0xA0;
+    d[q] = 0;
+}
+
 static void page_render(void)
 {
+    char cb[24];
     int i;
     if (g_page == 0) {
-        copy_str(g_buf[0], 40, "\xE7\x94\xB5\xE5\xAD\x90\xE5\xBF\xAB\xE9\x97\xA8");
-        copy_str(g_vbuf[0], 24, ">");
-        lab_set(g_rowlab[0], g_buf[0]);
-        lab_set(g_vallab[0], g_vbuf[0]);
-        copy_str(g_buf[1], 40, "  LOOK\xE6\xBB\xA4\xE9\x95\x9C"); /* LOOK 滤镜 (correct UTF-8) */
-        copy_str(g_vbuf[1], 24, ">");
-        lab_set(g_rowlab[1], g_buf[1]);
-        lab_set(g_vallab[1], g_vbuf[1]);
-        copy_str(g_buf[2], 40, "  对焦包围");   /* 对焦包围 */
-        copy_str(g_vbuf[2], 24, ">");
-        lab_set(g_rowlab[2], g_buf[2]);
-        lab_set(g_vallab[2], g_vbuf[2]);
-        row_text(NITEMS);
-        copy_str(g_buf[3], 40, g_buf[NITEMS]);
-        copy_str(g_vbuf[3], 24, g_vbuf[NITEMS]);
-        lab_set(g_rowlab[3], g_buf[3]);
-        lab_set(g_vallab[3], g_vbuf[3]);
-        for (i = 4; i <= NITEMS; i++) {
-            g_buf[i][0] = 0; g_vbuf[i][0] = 0;
-            lab_set(g_rowlab[i], g_buf[i]);
-            lab_set(g_vallab[i], g_vbuf[i]);
-        }
-        /* 首页也显示右下角按钮，文字「关闭」 */
-        { float bp[2], lp[2];
-          bp[0] = BACK_X; bp[1] = BACK_Y;
-          lp[0] = BACK_X + 18.0f; lp[1] = BACK_Y + 6.0f;
-          lab_set(g_backlab, "\xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
-          if (g_backp) set_pos((void *)g_backp, bp);
-          if (g_backlab) set_pos((void *)g_backlab, lp); }
-        return;
+        tile_text(0, "电子快门", item_val_name(0, g_esh_en ? 0 : 1));
+        tile_text(1, "LOOK", "滤镜 >");
+        bkt_cnt_text(cb);
+        tile_text(2, "对焦包围", cb);
+        tile_text(3, "当前音效", (g_sfx_cur == 0u) ? "内置" : g_sfx_name[g_sfx_cur - 1u]);
+        tile_text(4, "音量", item_val_name(1, (int)g_vol_lv));
+        tile_text(5, "主题", THEMES[g_theme].name);
+    } else {
+        tile_text(0, "扫描音效", ">");
+        for (i = 1; i < 6; i++) tile_text(i, "", "");
     }
-    for (i = 0; i < NITEMS; i++) {              /* 五个功能 */
-        row_text(i);
-        lab_set(g_rowlab[i], g_buf[i]);
-        lab_set(g_vallab[i], g_vbuf[i]);
-    }
-    copy_str(g_buf[NITEMS], 40, "");
-    g_vbuf[NITEMS][0] = 0;
-    lab_set(g_rowlab[NITEMS], g_buf[NITEMS]);
-    lab_set(g_vallab[NITEMS], g_vbuf[NITEMS]);
-    { float bp[2], lp[2];                   /* 右下角按钮：一级=关闭，二级=返回 */
-      bp[0] = BACK_X; bp[1] = BACK_Y;
-      lp[0] = BACK_X + 18.0f; lp[1] = BACK_Y + 6.0f;
-      lab_set(g_backlab, "\xE8\xBF\x94\xE5\x9B\x9E");   /* 返回 */   /* 关闭 */
-      if (g_backp) set_pos((void *)g_backp, bp);
-      if (g_backlab) set_pos((void *)g_backlab, lp); }
+    tile_text(6, "上一页", "");
+    tile_text(7, "下一页", "");
+    tile_text(8, "关闭", "");
+    grid_paint();
 }
 
 static void lab_set(u32 lab, const char *t)
@@ -1281,9 +1285,7 @@ static void sub_apply(int row, int k)
     else
         do_set(row, k);
     sub_hide();
-    row_text(row);
-    lab_set(g_rowlab[row], g_buf[row]);
-    lab_set(g_vallab[row], g_vbuf[row]);
+    page_render();   /* 宫格文字靠重绘，不能再写行标签 */
 }
 
 
@@ -1321,86 +1323,33 @@ static void on_touch(int x, int y)
             sub_hide();
             return;
         }
-        /* 点到主菜单行区域：直接切到那一行 */
-        if (g_page == 1 && y >= ROW_Y0 - 14 && y <= ROW_Y0 + NITEMS * ROW_STRIDE && x <= 428) {
-            int r2 = (y < ROW_Y0) ? 0 : (y - ROW_Y0) / ROW_STRIDE;
-            if (r2 >= 0 && r2 <= NITEMS) {
-                sub_hide();
-                set_row(r2);
-                sub_open(r2);
-                return;
-            }
-        }
         sub_hide();
         return;
     }
 
-    /* 第一行给 14px 上边容差 */
-    Ws("T"); Wdec((u32)x); Ws(","); Wdec((u32)y); NL();
-    if (y < ROW_Y0 - 14 || x < 0 || x > 428) {
-        NL();
-        return;
-    }
-    /* 二级页：底部区域整条返回。必须先判，不能落到下面的 row 范围检查
-       里（y=415 时 row=6 > NITEMS，会被提前丢弃） */
-    if (g_page == 1 && y >= 350.0f) {
-        g_page = 0; set_row(0); page_render(); Ws("p0\n");
-        return;
-    }
-    /* 一级页右下角按钮 = 关闭整个菜单（原来这个位置的「返回」点了没反应，
-     * 因为 row=(y-76)/52 算出来 > NITEMS 被丢弃）。 */
-    if (g_page == 0 && y >= 350.0f && x >= (int)BACK_X) {
-        toggle_ui();
-        Ws("close\n");
-        return;
-    }
-
-    row = (y < ROW_Y0) ? 0 : (y - ROW_Y0) / ROW_STRIDE;
-    if (row < 0 || row > NITEMS) {
-        NL();
-        return;
-    }
-
-    if (g_page == 0) {                         /* 一级菜单 */
-        if (row == 0) {                        /* 进「电子快门」页 */
-            g_page = 1; set_row(0); page_render(); Ws("p1\n");
-        } else if (row == 1) {                  /* LOOK 滤镜：写标志并收起 */
-            look_request();
-            toggle_ui();
-            Ws("look req\n");
-        } else if (row == 2) {                  /* 对焦包围：打开参数子菜单 */
-            set_row(2);
-            sub_open(2);
-        } else if (row == 3) {                  /* 主题 */
-            set_row(3);
-            sub_open(NITEMS);
+    /* 九宫格命中：3 列 × 3 行，x 6..414 / y 58..428 */
+    if (x < 6 || x > 414 || y < 58 || y > 428) return;
+    {
+        int c = (x - 6) / 138, r = (y - 58) / 126, i;
+        if (c > 2) c = 2;
+        if (r > 2) r = 2;
+        i = r * 3 + c;
+        if (i == 6) { if (g_page > 0) g_page--; page_render(); return; }
+        if (i == 7) { if (g_page < 1) g_page++; page_render(); return; }
+        if (i == 8) { toggle_ui(); return; }
+        if (g_page == 0) {
+            if (i == 0)      do_set(ROW_ESH, g_esh_en ? 1 : 0);
+            else if (i == 1) { look_request(); toggle_ui(); return; }
+            else if (i == 2) { sub_open(2); return; }
+            else if (i == 3) { sub_open(ROW_CUR); return; }
+            else if (i == 4) do_set(ROW_VOL, (int)((g_vol_lv + 1u) % 3u));
+            else if (i == 5) { g_theme = (g_theme + 1) % 3; apply_theme(); save_cfg(); return; }
         } else {
-            NL();
+            if (i == 0) do_set(ROW_SCAN, 0);
         }
-        return;
+        page_render();
     }
-    if (row > NITEMS - 1) return;              /* 功能行之外（空白区） */
-    set_row(row);
-
-    if (row == ROW_CUR) {                      /* 当前音效：始终弹列表 */
-        sub_open(row);
-        return;
-    }
-    if (item_nval(row) == 1) {                 /* 单值（扫描）：直接执行 */
-        do_set(row, 0);
-        return;
-    }
-    if (item_nval(row) == 2) {                 /* 开关：点一下直接切换 */
-        int c2 = item_cur(row);
-        do_set(row, c2 ? 0 : 1);
-        row_text(row);
-        lab_set(g_rowlab[row], g_buf[row]);
-        lab_set(g_vallab[row], g_vbuf[row]);
-        return;
-    }
-    sub_open(row);
 }
-
 
 /* ===== 合并版：UI 构建 + 合并心跳 ===== */
 static int g_built;
@@ -1460,17 +1409,13 @@ static void build_ui(void)
     if (layer_active) layer_active((void *)g_layer, 0);
 
     g_bg = make_panel(0.0f, 0.0f, BG_W, BG_H, DARK);
-    g_acc = make_panel(0.0f, 0.0f, 6.0f, BG_H, ACC);
-    g_hl = make_panel(HL_X, HL_Y[0], 404.0f, 44.0f, HL);
-
-    make_label("\xE6\x88\x91\xE7\x9A\x84\xE8\x8F\x9C\xE5\x8D\x95", -108.0f, 12.0f, 340.0f, 40.0f);
-    for (i = 0; i <= NITEMS; i++) {
-        row_text((int)i);
-        g_rowlab[i] = make_label(g_buf[i], -100.0f, ROW_LY[i], 220.0f, 40.0f);
-        g_vallab[i] = make_label(g_vbuf[i], 250.0f, ROW_LY[i], 150.0f, 40.0f);
+    make_label("我的菜单", 10.0f, 12.0f, 340.0f, 40.0f);
+    for (i = 0; i < 9; i++) {
+        float tx = TILE_X[i % 3], ty = TILE_Y[i / 3];
+        g_tile[i] = make_panel(tx, ty, 132.0f, 118.0f, (i >= 6) ? DARK : HL);
+        g_tit[i]  = make_label(" ", tx + 10.0f, ty + 12.0f, 112.0f, 34.0f);
+        g_val[i]  = make_label(" ", tx + 10.0f, ty + 62.0f, 112.0f, 40.0f);
     }
-    set_row(0);
-
     if (move_last) move_last((void *)g_layer);
     g_subp = make_panel(-2000.0f, 0.0f, SUB_W, 268.0f, g_subpanel_bg);
     for (i = 0; i < 5; i++) {
