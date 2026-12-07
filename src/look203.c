@@ -2006,6 +2006,266 @@ static int usb_attached(void)
     return cached;
 }
 
+/* ============ 对焦包围探针：指令文件驱动的按键注入 ============
+ * 相机侧只投一个键事件，时序由 PC 端控制（写 /tmp/jiritsu/kcmd 后等几十毫秒），
+ * 这样渲染线程里不做阻塞等待，也不用每改一次时序就重启。
+ * 队列 QID_MAIN=0x007a0020，消息 16 字节 {key, 0, status, ex_info}
+ * GOT（2.03）：osal_valloc_msg_wait +0x013d4df0、osal_snd_msg +0x013d5554
+ * 指令：a=S1按 b=S2按 c=S2抬 d=S1抬 e=对焦近(-5)按 f=抬 g=对焦远(+5)按 h=抬 */
+#define QID_MAIN    0x007a0020u
+#define GOT_VALLOC_ 0x013d4df0u
+#define GOT_SND_    0x013d5554u
+#define KCMD        "/tmp/jiritsu/kcmd"
+#define KLOG        "/tmp/jiritsu/keys.txt"
+
+static void klog(const char *t, long v)
+{
+    char b[64];
+    int n = (int)lk_snprintf(b, sizeof b, "%s %d\n", t, (int)v);
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)KLOG, 0x441u, 0644u);
+    if (fd >= 0) {
+        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)b, (uint32_t)n);
+        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    }
+}
+
+/* /proc/self/maps 很大（几十个库），libObj 排在很后面 → 必须流式逐块扫，
+ * 不能只读前 8 KB（第一版就是这么错的，一直返回 0）。 */
+static unsigned libobj_base(void)
+{
+    static char mb[4096];
+    long fd, have = 0;
+    unsigned found = 0;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/proc/self/maps", 0u, 0u);
+    if (fd < 0) return 0;
+    for (;;) {
+        long r = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)(mb + have),
+                      (uint32_t)(sizeof mb - 1 - have));
+        long i;
+        if (r > 0) have += r;
+        mb[have] = 0;
+        for (i = 0; i + 10 < have; i++) {
+            if (mb[i] == 'l' && mb[i+1] == 'i' && mb[i+2] == 'b' &&
+                mb[i+3] == 'O' && mb[i+4] == 'b' && mb[i+5] == 'j' &&
+                mb[i+6] == '.' && mb[i+7] == 's' && mb[i+8] == 'o') {
+                long k = i; unsigned v = 0;
+                while (k > 0 && mb[k-1] != '\n') k--;
+                for (; k < i; k++) {
+                    int c = mb[k];
+                    if (c >= '0' && c <= '9') v = v * 16u + (unsigned)(c - '0');
+                    else if (c >= 'a' && c <= 'f') v = v * 16u + (unsigned)(c - 'a' + 10);
+                    else break;
+                }
+                found = v;
+                break;
+            }
+        }
+        if (found || r <= 0) break;
+        /* 保留最后一行（可能被切断），其余丢弃 */
+        for (i = have - 1; i > 0 && mb[i] != '\n'; i--) ;
+        if (i > 0) {
+            long n = have - (i + 1), q;
+            for (q = 0; q < n; q++) mb[q] = mb[i + 1 + q];
+            have = n;
+        } else {
+            have = 0;
+        }
+    }
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    return found;
+}
+
+static void key_probe(void)
+{
+    static unsigned last, alive;
+    static unsigned base;
+    unsigned now = now_ms();
+    char c;
+    long fd, n;
+    uint32_t key = 0, st = 0, ex = 0;
+    int rc;
+
+    if (!alive) { alive = 1u; klog("alive", (long)now); }
+    if ((unsigned)(now - last) < 100u) return;
+    last = now;
+
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)KCMD, 0u, 0u);
+    if (fd < 0) return;
+    n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)&c, 1u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (n != 1) return;
+
+    /* vfat 上 O_TRUNC 不生效（实测同一条指令被执行 36 次），改成读完就 unlink，每条指令必然只执行一次。 */
+    sys3(SYS_unlink, (uint32_t)(uintptr_t)KCMD, 0u, 0u);
+
+    if (c == 'a') { key = 0x1A00000Du; st = 1u; }
+    else if (c == 'b') { key = 0x1A00000Eu; st = 1u; }
+    else if (c == 'c') { key = 0x1A00000Eu; st = 0u; }
+    else if (c == 'd') { key = 0x1A00000Du; st = 0u; }
+    else if (c == 'e') { key = 0x1A000025u; st = 1u; ex = (uint32_t)-5; }
+    else if (c == 'f') { key = 0x1A000025u; st = 0u; ex = (uint32_t)-5; }
+    else if (c == 'g') { key = 0x1A000025u; st = 1u; ex = 5u; }
+    else if (c == 'h') { key = 0x1A000025u; st = 0u; ex = 5u; }
+    else if (c == 'i') { key = 0x1A000025u; st = 1u; ex = (uint32_t)-7; }
+    else if (c == 'j') { key = 0x1A000025u; st = 0u; ex = (uint32_t)-7; }
+    else if (c == 'k') { key = 0x1A000025u; st = 1u; ex = 7u; }
+    else if (c == 'l') { key = 0x1A000025u; st = 0u; ex = 7u; }
+    else { return; }
+
+    if (!base) base = libobj_base();
+    if (!base) { klog("no libobj", 0); return; }
+    {
+        int (*valloc)(uint32_t, void **, uint32_t, uint32_t) =
+            *(int (**)(uint32_t, void **, uint32_t, uint32_t))(uintptr_t)(base + GOT_VALLOC_);
+        int (*snd)(uint32_t, void *) =
+            *(int (**)(uint32_t, void *))(uintptr_t)(base + GOT_SND_);
+        void *msg = 0;
+        if (!valloc || !snd) { klog("no sym", (long)base); return; }
+        rc = valloc(QID_MAIN, &msg, 16u, 1u);
+        if (rc != 0 || !msg) { klog("valloc rc", rc); return; }
+        ((uint32_t *)msg)[0] = key;
+        ((uint32_t *)msg)[1] = 0u;
+        ((uint32_t *)msg)[2] = st;
+        ((uint32_t *)msg)[3] = ex;
+        __asm__ volatile("dsb" ::: "memory");
+        rc = snd(QID_MAIN, msg);
+        klog("snd rc", rc);
+    }
+}
+
+/* ============ 对焦包围（固定延时版） ============
+ * 触发：写 /tmp/jiritsu/bkt 内容 "N,L,shotMs,settleMs"（读完即 unlink）
+ *       N=张数 L=步进档(1..7，正=向远) shotMs=拍照后等待 settleMs=步进后等待
+ * 流程：S2按下→30ms→S2抬起→shotMs→对焦按下→30ms→对焦抬起→settleMs→下一张
+ * 运行期间不需要 USB：全部由 tick 驱动，拔线也照跑。
+ * 日志：/tmp/jiritsu/bkt.log（每张一行，结束时写 END）
+ *
+ * 为什么要固定延时：实测相机忙时会丢掉对焦事件，且插 USB 进入服务模式后
+ * 对焦直接停摆。这里靠"拍完等够时间"来降低丢失概率；如果实测台阶不均，
+ * 再改钩 0x202D0006 用拍摄完成事件做同步。 */
+static volatile int g_usb_type;   /* 后面 usb_probe 里定义，这里先声明 */
+#define BKT_FILE "/tmp/jiritsu/bkt"
+#define BKT_LOG  "/tmp/jiritsu/bkt.log"
+
+static struct {
+    int on;
+    int n, total;
+    int step;          /* 1..7 */
+    unsigned shot_ms, settle_ms;
+    unsigned t;        /* 下一动作的时间点 */
+    int phase;         /* 0=发拍照 1=抬起 2=步进按下 3=步进抬起 4=结束 */
+} g_bkt;
+
+static void bkt_log(const char *t, int a, int b)
+{
+    char buf[64];
+    int n = (int)lk_snprintf(buf, sizeof buf, "%s %d %d\n", t, a, b);
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)BKT_LOG, 0x441u, 0644u);
+    if (fd >= 0) {
+        sys3(SYS_write, (uint32_t)fd, (uint32_t)(uintptr_t)buf, (uint32_t)n);
+        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    }
+}
+
+/* 投一个键事件：key/st/ex，成功返回 0 */
+static int send_key(uint32_t key, uint32_t st, uint32_t ex)
+{
+    static unsigned base;
+    int (*valloc)(uint32_t, void **, uint32_t, uint32_t);
+    int (*snd)(uint32_t, void *);
+    void *msg = 0;
+    int rc;
+    if (!base) base = libobj_base();
+    if (!base) return -1;
+    valloc = *(int (**)(uint32_t, void **, uint32_t, uint32_t))(uintptr_t)(base + GOT_VALLOC_);
+    snd = *(int (**)(uint32_t, void *))(uintptr_t)(base + GOT_SND_);
+    if (!valloc || !snd) return -2;
+    rc = valloc(QID_MAIN, &msg, 16u, 1u);
+    if (rc != 0 || !msg) return -3;
+    ((uint32_t *)msg)[0] = key;
+    ((uint32_t *)msg)[1] = 0u;
+    ((uint32_t *)msg)[2] = st;
+    ((uint32_t *)msg)[3] = ex;
+    __asm__ volatile("dsb" ::: "memory");
+    return snd(QID_MAIN, msg);
+}
+
+/* 解析 "N,L,shot,settle" → 填 g_bkt；成功返回 1 */
+static int bkt_parse(const char *s)
+{
+    int v[4] = { 0, 0, 0, 0 };
+    int k = 0;
+    while (*s && k < 4) {
+        int x = 0, got = 0;
+        while (*s >= '0' && *s <= '9') { x = x * 10 + (*s - '0'); s++; got = 1; }
+        if (!got) break;
+        v[k++] = x;
+        if (*s == ',') s++;
+    }
+    if (k < 4) return 0;
+    if (v[0] < 1 || v[0] > 40) return 0;
+    if (v[1] < 1 || v[1] > 7) return 0;
+    if (v[2] < 200 || v[3] < 100) return 0;
+    g_bkt.total = v[0];
+    g_bkt.step = v[1];
+    g_bkt.shot_ms = (unsigned)v[2];
+    g_bkt.settle_ms = (unsigned)v[3];
+    return 1;
+}
+
+static void bkt_poll(unsigned now)
+{
+    long fd, n;
+    char buf[32];
+
+    if (!g_bkt.on) {
+        fd = sys3(SYS_open, (uint32_t)(uintptr_t)BKT_FILE, 0u, 0u);
+        if (fd < 0) return;
+        n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)buf, 31u);
+        sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+        if (n <= 0) return;
+        sys3(SYS_unlink, (uint32_t)(uintptr_t)BKT_FILE, 0u, 0u);
+        buf[n] = 0;
+        if (!bkt_parse(buf)) { bkt_log("badparam", (int)n, 0); return; }
+        g_bkt.on = 1;
+        g_bkt.n = 0;
+        g_bkt.phase = 0;
+        g_bkt.t = now + ((g_usb_type == 1) ? 8000u : 400u);   /* USB 在线时留 8 秒给人拔线，离线时 0.4 秒即开始 */
+        bkt_log("start", g_bkt.total, g_bkt.step);
+        return;
+    }
+
+    if ((int)(now - g_bkt.t) < 0) return;      /* 还没到时间 */
+
+    switch (g_bkt.phase) {
+    case 0:                                    /* 拍一张 */
+        send_key(0x1A00000Eu, 1u, 0u);
+        g_bkt.t = now + 30u;
+        g_bkt.phase = 1;
+        break;
+    case 1:
+        send_key(0x1A00000Eu, 0u, 0u);
+        g_bkt.n++;
+        bkt_log("shot", g_bkt.n, g_bkt.total);
+        g_bkt.t = now + g_bkt.shot_ms;
+        g_bkt.phase = (g_bkt.n >= g_bkt.total) ? 9 : 2;
+        if (g_bkt.phase == 9) { bkt_log("END", g_bkt.n, 0); }
+        break;
+    case 2:                                    /* 步进按下（正=向远） */
+        send_key(0x1A000025u, 1u, (uint32_t)g_bkt.step);
+        g_bkt.t = now + 30u;
+        g_bkt.phase = 3;
+        break;
+    case 3:
+        send_key(0x1A000025u, 0u, (uint32_t)g_bkt.step);
+        g_bkt.t = now + g_bkt.settle_ms;
+        g_bkt.phase = 0;
+        break;
+    default:                                   /* 收尾 */
+        g_bkt.on = 0;
+        break;
+    }
+}
 /* ---- 屏幕姿势 → 面板换边 ----
  * 实测结论（2026-12-07 凌晨）：
  *   - ViewBaseProduct::isPanelFlipped() / CmnViewFocus::isPanelRotated()
@@ -2900,6 +3160,8 @@ static void tick(void *self)
 
     panel_probe();
     usb_probe();
+    key_probe();
+    bkt_poll(now_ms());
 
     /* 左下角按钮：浮层或音效菜单打开时让位 */
     {

@@ -29,6 +29,7 @@ typedef unsigned char u8;
 #define SYS_write       4
 #define SYS_open        5
 #define SYS_close       6
+#define SYS_unlink      10
 
 #define O_WRONLY 01
 #define O_CREAT  0100
@@ -756,6 +757,21 @@ static int sfx_switch(u32 k)
     }
 }
 
+static void bkt_start(void)
+{
+    static const char P[] = "10,3,1200,1500";
+    long f;
+    int n = 0;
+    char b[24];
+    while (P[n] && n < 23) { b[n] = P[n]; n++; }
+    sc3(SYS_unlink, (long)"/tmp/jiritsu/bkt", 0, 0);
+    f = sc3(SYS_open, (long)"/tmp/jiritsu/bkt", 0x241, 0644);
+    if (f < 0) { Ws("bkt: open fail\n"); return; }
+    sc3(SYS_write, f, (long)b, (long)n);
+    sc3(SYS_close, f, 0, 0);
+    Ws("bkt start\n");
+}
+
 /* 菜单操作：i=行 k=选项 */
 static void do_set(int i, int nv)
 {
@@ -906,12 +922,16 @@ static void page_render(void)
         copy_str(g_vbuf[1], 24, ">");
         lab_set(g_rowlab[1], g_buf[1]);
         lab_set(g_vallab[1], g_vbuf[1]);
-        row_text(NITEMS);                       /* 先算主题文本 */
-        copy_str(g_buf[2], 40, g_buf[NITEMS]);  /* 主题下移到 row2 */
-        copy_str(g_vbuf[2], 24, g_vbuf[NITEMS]);
+        copy_str(g_buf[2], 40, "  å¯¹ç¦åå´");   /* 对焦包围 */
+        copy_str(g_vbuf[2], 24, ">");
         lab_set(g_rowlab[2], g_buf[2]);
         lab_set(g_vallab[2], g_vbuf[2]);
-        for (i = 3; i <= NITEMS; i++) {         /* 清 3..4 */
+        row_text(NITEMS);
+        copy_str(g_buf[3], 40, g_buf[NITEMS]);
+        copy_str(g_vbuf[3], 24, g_vbuf[NITEMS]);
+        lab_set(g_rowlab[3], g_buf[3]);
+        lab_set(g_vallab[3], g_vbuf[3]);
+        for (i = 4; i <= NITEMS; i++) {
             g_buf[i][0] = 0; g_vbuf[i][0] = 0;
             lab_set(g_rowlab[i], g_buf[i]);
             lab_set(g_vallab[i], g_vbuf[i]);
@@ -1266,8 +1286,11 @@ static void on_touch(int x, int y)
             look_request();
             toggle_ui();
             Ws("look req\n");
-        } else if (row == 2) {                  /* 主题下移到第 3 行 */
-            set_row(2);
+        } else if (row == 2) {                  /* 对焦包围：写参数并收起菜单 */
+            bkt_start();
+            toggle_ui();
+        } else if (row == 3) {                  /* 主题 */
+            set_row(3);
             sub_open(NITEMS);
         } else {
             NL();
@@ -1339,7 +1362,6 @@ static void build_ui(void)
     }
     g_system = (u32)get_inst();
     g_keys = key_inst ? (u32)key_inst() : 0;
-    Ws("system="); Whex(g_system); Ws(" keys="); Whex(g_keys); NL();
     if (g_system < 0x10000u) { Ws("bad sys\n"); return; }
 
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
@@ -1487,7 +1509,6 @@ static int my_sem(void *a, void *b, void *c, void *d)
                 short x = 0, y = 0;
                 if (g_mpos) g_mpos((const void *)g_system, 0, &x, &y);
                 if (x == 32767 || y == 32767) {
-                    Ws("INV ms="); Wdec((u32)ms); Ws(" x="); Wdec((u32)(unsigned short)x);
                     Ws(" y="); Wdec((u32)(unsigned short)y); NL();
                 } else {
                     on_touch((int)x, (int)y);
@@ -1675,7 +1696,6 @@ __attribute__((constructor)) static void init(void)
         F_FindFirst = (findfirst_fn)((dlsym_fn)ds)((void *)0, "Fsys_FindFirst");
         F_FindNext  = (findnext_fn)((dlsym_fn)ds)((void *)0, "Fsys_FindNext");
     }
-    Ws("FindFirst="); Whex((u32)F_FindFirst); Ws(" FindNext="); Whex((u32)F_FindNext); NL();
 
     f_adf_ctor     = (adf_ctor_fn)resolve(ds, "_ZN17OBJAVBBCBASECLASS5AdfChC1Et", OFF_ADF_CTOR);
     f_adf_dtor     = (adf_dtor_fn)resolve(ds, "_ZN17OBJAVBBCBASECLASS5AdfChD1Ev", OFF_ADF_DTOR);
@@ -1836,7 +1856,6 @@ __attribute__((constructor)) static void init(void)
             } else {
                 Ws("no ss sym\n");
             }
-            Ws("Fsys Open="); Whex((u32)F_Open); Ws(" Read="); Whex((u32)F_Read); Ws(" Close="); Whex((u32)F_Close); NL();
         }
         /* 挂 osal 心跳 */
         {
