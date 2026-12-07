@@ -2145,6 +2145,8 @@ static void key_probe(void)
  * 再改钩 0x202D0006 用拍摄完成事件做同步。 */
 static volatile int g_usb_type;   /* 后面 usb_probe 里定义，这里先声明 */
 #define BKT_FILE "/tmp/jiritsu/bkt"
+/* äºä»¶è¾å©ï¼å®ä¹å¨åé¢çè§å¯é©åéï¼ */
+
 #define BKT_LOG  "/tmp/jiritsu/bkt.log"
 
 static struct {
@@ -2153,7 +2155,7 @@ static struct {
     int step;          /* 1..7 */
     unsigned shot_ms, settle_ms;
     unsigned t;        /* 下一动作的时间点 */
-    int phase;         /* 0=发拍照 1=抬起 2=步进按下 3=步进抬起 4=结束 */
+    int phase;         /* 0=发拍照 1=抬起 2=步进按下 3=步进抬起 9=结束 */
 } g_bkt;
 
 static void bkt_log(const char *t, int a, int b)
@@ -2238,30 +2240,30 @@ static void bkt_poll(unsigned now)
     if ((int)(now - g_bkt.t) < 0) return;      /* 还没到时间 */
 
     switch (g_bkt.phase) {
-    case 0:                                    /* 拍一张 */
+    case 0:                                    /* 全按：拍照（S2 单独就够，加 S1 反而被吞） */
         send_key(0x1A00000Eu, 1u, 0u);
-        g_bkt.t = now + 30u;
+        g_bkt.t = now + 80u;
         g_bkt.phase = 1;
         break;
-    case 1:
+    case 1:                                    /* 全按抬起 */
         send_key(0x1A00000Eu, 0u, 0u);
         g_bkt.n++;
         bkt_log("shot", g_bkt.n, g_bkt.total);
-        g_bkt.t = now + g_bkt.shot_ms;
         g_bkt.phase = (g_bkt.n >= g_bkt.total) ? 9 : 2;
-        if (g_bkt.phase == 9) { bkt_log("END", g_bkt.n, 0); }
+        if (g_bkt.phase == 9) { bkt_log("END", g_bkt.n, 0); break; }
+        g_bkt.t = now + g_bkt.shot_ms;   /* A 方案：固定延时 */
         break;
     case 2:                                    /* 步进按下（正=向远） */
         send_key(0x1A000025u, 1u, (uint32_t)g_bkt.step);
-        g_bkt.t = now + 30u;
+        g_bkt.t = now + 80u;
         g_bkt.phase = 3;
         break;
-    case 3:
+    case 3:                                    /* 步进抬起 → 拍下一张 */
         send_key(0x1A000025u, 0u, (uint32_t)g_bkt.step);
         g_bkt.t = now + g_bkt.settle_ms;
         g_bkt.phase = 0;
         break;
-    default:                                   /* 收尾 */
+    default:
         g_bkt.on = 0;
         break;
     }
