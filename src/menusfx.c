@@ -759,7 +759,7 @@ static int sfx_switch(u32 k)
 
 static void bkt_start(void)
 {
-    static const char P[] = "10,3,1200,1500";
+    static const char P[] = "15,2,1200,1500";
     long f;
     int n = 0;
     char b[24];
