@@ -911,18 +911,18 @@ static void page_render(void)
         copy_str(g_vbuf[2], 24, g_vbuf[NITEMS]);
         lab_set(g_rowlab[2], g_buf[2]);
         lab_set(g_vallab[2], g_vbuf[2]);
-        copy_str(g_buf[3], 40, "  \xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
-        g_vbuf[3][0] = 0;
-        lab_set(g_rowlab[3], g_buf[3]);
-        lab_set(g_vallab[3], g_vbuf[3]);
-        for (i = 4; i <= NITEMS; i++) {
+        for (i = 3; i <= NITEMS; i++) {         /* 清 3..4 */
             g_buf[i][0] = 0; g_vbuf[i][0] = 0;
             lab_set(g_rowlab[i], g_buf[i]);
             lab_set(g_vallab[i], g_vbuf[i]);
         }
-        { float hp[2]; hp[0] = -2000.0f; hp[1] = 0.0f;
-          if (g_backp) set_pos((void *)g_backp, hp);
-          if (g_backlab) set_pos((void *)g_backlab, hp); }
+        /* 首页也显示右下角按钮，文字「关闭」 */
+        { float bp[2], lp[2];
+          bp[0] = BACK_X; bp[1] = BACK_Y;
+          lp[0] = BACK_X + 34.0f; lp[1] = BACK_Y + 6.0f;
+          lab_set(g_backlab, "\xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
+          if (g_backp) set_pos((void *)g_backp, bp);
+          if (g_backlab) set_pos((void *)g_backlab, lp); }
         return;
     }
     for (i = 0; i < NITEMS; i++) {              /* 五个功能 */
@@ -1269,8 +1269,6 @@ static void on_touch(int x, int y)
         } else if (row == 2) {                  /* 主题下移到第 3 行 */
             set_row(2);
             sub_open(NITEMS);
-        } else if (row == 3) {                  /* 第 4 行「关闭」 */
-            toggle_ui();
         } else {
             NL();
         }
