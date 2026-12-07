@@ -926,7 +926,7 @@ static void page_render(void)
         lab_set(g_rowlab[i], g_buf[i]);
         lab_set(g_vallab[i], g_vbuf[i]);
     }
-    copy_str(g_buf[NITEMS], 40, "");
+    copy_str(g_buf[NITEMS], 40, "  \xE5\x85\xB3\xE9\x97\xAD");   /* 关闭 */
     g_vbuf[NITEMS][0] = 0;
     lab_set(g_rowlab[NITEMS], g_buf[NITEMS]);
     lab_set(g_vallab[NITEMS], g_vbuf[NITEMS]);
@@ -1265,6 +1265,8 @@ static void on_touch(int x, int y)
         } else if (row == 2) {                  /* 主题下移到第 3 行 */
             set_row(2);
             sub_open(NITEMS);
+        } else if (row == NITEMS) {             /* 第 5 行「关闭」 */
+            toggle_ui();
         } else {
             NL();
         }
