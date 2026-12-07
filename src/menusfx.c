@@ -757,19 +757,60 @@ static int sfx_switch(u32 k)
     }
 }
 
+/* ---------- 对焦包围参数（二级菜单） ---------- */
+static void toggle_ui(void);   /* 后面才定义 */
+static int g_bkt_n = 15;
+static int g_bkt_step = 2;
+static int g_bkt_wait = 1500;
+
+static void app_num(char *d, int v)
+{
+    char t[8];
+    int i = 0, j = 0;
+    if (v <= 0) { d[0] = '0'; d[1] = 0; return; }
+    while (v > 0 && i < 7) { t[i++] = (char)('0' + v % 10); v /= 10; }
+    while (i > 0) d[j++] = t[--i];
+    d[j] = 0;
+}
+
+static void bkt_sub_text(int k, char *d)
+{
+    int q = 0;
+    const char *p;
+    if (k == 0)      p = "张数 ";
+    else if (k == 1) p = "步进 ";
+    else if (k == 2) p = "间隔 ";
+    else             p = "开始";
+    while (*p) d[q++] = *p++;
+    if (k == 0) { app_num(d + q, g_bkt_n); }
+    else if (k == 1) { app_num(d + q, g_bkt_step); }
+    else if (k == 2) {
+        app_num(d + q, g_bkt_wait / 1000);
+        while (d[q]) q++;
+        d[q++] = '.';
+        d[q++] = (char)('0' + (g_bkt_wait / 100) % 10);
+        d[q++] = 's';
+        d[q] = 0;
+    }
+}
+
 static void bkt_start(void)
 {
-    static const char P[] = "15,2,1200,1500";
     long f;
     int n = 0;
     char b[24];
-    while (P[n] && n < 23) { b[n] = P[n]; n++; }
+    app_num(b + n, g_bkt_n);     while (b[n]) n++;
+    b[n++] = ',';
+    app_num(b + n, g_bkt_step);  while (b[n]) n++;
+    b[n++] = ',';
+    b[n++] = '9'; b[n++] = '0'; b[n++] = '0';
+    b[n++] = ',';
+    app_num(b + n, g_bkt_wait);  while (b[n]) n++;
     sc3(SYS_unlink, (long)"/tmp/jiritsu/bkt", 0, 0);
     f = sc3(SYS_open, (long)"/tmp/jiritsu/bkt", 0x241, 0644);
-    if (f < 0) { Ws("bkt: open fail\n"); return; }
+    if (f < 0) return;
     sc3(SYS_write, f, (long)b, (long)n);
     sc3(SYS_close, f, 0, 0);
-    Ws("bkt start\n");
 }
 
 /* 菜单操作：i=行 k=选项 */
@@ -1104,6 +1145,8 @@ static void sub_show(int row)
     float pp[2], lp[2];
     int n = item_nval(row), cur = item_cur(row), k;
     int multi = (row == ROW_CUR && cur_pages() > 1);
+    int bkt = (g_page == 0 && row == 2);      /* 一级页第 3 行 = 对焦包围 */
+    if (bkt) { n = 4; cur = -1; multi = 0; }
 
     /* 整列背景：高度按选项数（4 行满高，少则按实际） */
     if (g_subp) {
@@ -1134,7 +1177,11 @@ static void sub_show(int row)
             char *d = g_subbuf[k];
             const char *v;
             int mark = 0, q = 0;
-            if (multi && k == SUB_PER_PAGE) {         /* 第 4 格：翻页键 */
+            if (bkt) {                                /* 对焦包围参数行 */
+                d[0] = ' ';
+                d[1] = ' ';
+                bkt_sub_text(k, d + 2);
+            } else if (multi && k == SUB_PER_PAGE) {  /* 第 4 格：翻页键 */
                 v = ((g_sub_page + 1) >= cur_pages())
                     ? "\xE4\xB8\x8A\xE4\xB8\x80\xE9\xA1\xB5"      /* 上一页 */
                     : "\xE4\xB8\x8B\xE4\xB8\x80\xE9\xA1\xB5";     /* 下一页 */
@@ -1176,7 +1223,24 @@ static void sub_open(int row)
 
 static void sub_apply(int row, int k)
 {
-    Ws("pick="); Wdec((u32)k); NL();
+    if (g_page == 0 && row == 2) {             /* 对焦包围参数 */
+        if (k == 0)      g_bkt_n = (g_bkt_n >= 30) ? 5 : g_bkt_n + 5;
+        else if (k == 1) g_bkt_step = (g_bkt_step >= 7) ? 1 : g_bkt_step + 1;
+        else if (k == 2) {
+            static const int W[5] = { 800, 1200, 1500, 2000, 2500 };
+            int i, nx = 0;
+            for (i = 0; i < 5; i++) if (W[i] == g_bkt_wait) { nx = (i + 1) % 5; break; }
+            g_bkt_wait = W[nx];
+        } else {
+            bkt_start();
+            sub_hide();
+            toggle_ui();
+            return;
+        }
+        sub_hide();
+        sub_show(row);
+        return;
+    }
     /* 「当前音效」的第 4 格是翻页键：翻完重绘，不关闭浮窗 */
     if (row == ROW_CUR && cur_pages() > 1 && k == SUB_PER_PAGE) {
         g_sub_page = (g_sub_page + 1) % cur_pages();
@@ -1228,7 +1292,7 @@ static void on_touch(int x, int y)
 
 
     if (g_sub_open >= 0) {                     /* 小浮窗优先 */
-        int n = item_nval(g_sub_open);
+        int n = (g_page == 0 && g_sub_open == 2) ? 4 : item_nval(g_sub_open);
         if (x >= 419 && x <= 604) {
             if (y >= SUB_Y0) {
                 k = (y - SUB_Y0) / SUB_STRIDE;
@@ -1286,9 +1350,9 @@ static void on_touch(int x, int y)
             look_request();
             toggle_ui();
             Ws("look req\n");
-        } else if (row == 2) {                  /* 对焦包围：写参数并收起菜单 */
-            bkt_start();
-            toggle_ui();
+        } else if (row == 2) {                  /* 对焦包围：打开参数子菜单 */
+            set_row(2);
+            sub_open(2);
         } else if (row == 3) {                  /* 主题 */
             set_row(3);
             sub_open(NITEMS);
@@ -1509,7 +1573,6 @@ static int my_sem(void *a, void *b, void *c, void *d)
                 short x = 0, y = 0;
                 if (g_mpos) g_mpos((const void *)g_system, 0, &x, &y);
                 if (x == 32767 || y == 32767) {
-                    Ws(" y="); Wdec((u32)(unsigned short)y); NL();
                 } else {
                     on_touch((int)x, (int)y);
                 }
@@ -1526,7 +1589,6 @@ static int my_sem(void *a, void *b, void *c, void *d)
         /* 心跳：崩溃取证用（这条是唯一还能证明主循环活着的日志） */
         if ((n & 1023u) == 0) {
             Ws("hb n="); Wdec(n); Ws(" vis="); Wdec((u32)g_visible);
-            Ws(" pg="); Wdec((u32)g_page); Ws(" touch="); Wdec((u32)g_last_touch_v); NL();
         }
     }
 
@@ -1668,7 +1730,6 @@ __attribute__((constructor)) static void init(void)
     if (fd < 0) return;
 
     m7c_sfx_state[0] = 0x53463235u;   /* "SF25" 标记 */
-    Ws("== sfx25: AdfCh kind19 + retag16 + ObjSystemSound ==\n");
     {
         u32 dladdr = 0;
         if (in_seg(g_obj + 0x013d4ba4u, 4)) {
@@ -1681,7 +1742,6 @@ __attribute__((constructor)) static void init(void)
     }
 
     parse_maps();
-    Ws("libObj="); Whex(g_obj); Ws(" biz="); Whex(g_biz); NL();
     if (!g_obj || !g_biz) { Ws("库缺失\n"); return; }
 
     /* dlsym 地址来自 libObj 的 GOT */
@@ -1824,7 +1884,6 @@ __attribute__((constructor)) static void init(void)
         __asm__ volatile("dsb" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         g_slot = slot;
-        Ws("hooked -> "); Whex(*(volatile u32 *)slot); NL();
     }
 
     m7c_sfx_state[1] = (u32)rc;
@@ -1877,7 +1936,6 @@ __attribute__((constructor)) static void init(void)
                         __asm__ volatile("isb" ::: "memory");
                         Ws("sem hooked\n");
                     } else {
-                        Ws("sem mprotect fail "); Wint(mpr); NL();
                     }
                 }
             }
