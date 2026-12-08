@@ -865,27 +865,42 @@ static const char CURP[] = "/tmp/jiritsu/sfx_cur";
 
 static void save_cfg(void)
 {
+    static const int W[5] = { 800, 1200, 1500, 2000, 2500 };
+    static const int D[4] = { 1000, 3000, 5000, 8000 };
     long f = sc3(SYS_open, (long)CFGP, 0x241, 0644);
-    unsigned char b3[3];
+    unsigned char b7[7];
+    int i, wi = 1, di = 1;
     if (f < 0) return;
-    b3[0] = (unsigned char)g_esh_en;
-    b3[1] = (unsigned char)g_vol_lv;
-    b3[2] = (unsigned char)g_theme;
-    sc3(SYS_write, f, (long)b3, 3);
+    for (i = 0; i < 5; i++) if (W[i] == g_bkt_wait)  wi = i;
+    for (i = 0; i < 4; i++) if (D[i] == g_bkt_delay) di = i;
+    b7[0] = (unsigned char)g_esh_en;
+    b7[1] = (unsigned char)g_vol_lv;
+    b7[2] = (unsigned char)g_theme;
+    b7[3] = (unsigned char)(g_bkt_n > 0 ? g_bkt_n : 15);
+    b7[4] = (unsigned char)(g_bkt_step > 0 ? g_bkt_step : 2);
+    b7[5] = (unsigned char)wi;
+    b7[6] = (unsigned char)di;
+    sc3(SYS_write, f, (long)b7, 7);
     sc3(SYS_close, f, 0, 0);
 }
 
 static void load_cfg(void)
 {
+    static const int W[5] = { 800, 1200, 1500, 2000, 2500 };
+    static const int D[4] = { 1000, 3000, 5000, 8000 };
     long f = sc3(SYS_open, (long)CFGP, 0, 0);
-    unsigned char b3[3];
+    unsigned char b[8];
     long r;
     if (f < 0) return;
-    r = sc3(SYS_read, f, (long)b3, 3);
+    r = sc3(SYS_read, f, (long)b, 7);
     sc3(SYS_close, f, 0, 0);
-    if (r >= 1 && b3[0] <= 1u) g_esh_en = b3[0];
-    if (r >= 2 && b3[1] <= 2u) g_vol_lv = b3[1];
-    if (r >= 3 && b3[2] <= 2u) g_theme  = b3[2];
+    if (r >= 1 && b[0] <= 1u) g_esh_en = b[0];
+    if (r >= 2 && b[1] <= 2u) g_vol_lv = b[1];
+    if (r >= 3 && b[2] <= 2u) g_theme  = b[2];
+    if (r >= 4 && b[3] >= 5u && b[3] <= 30u) g_bkt_n = (int)b[3];
+    if (r >= 5 && b[4] >= 1u && b[4] <= 7u)  g_bkt_step = (int)b[4];
+    if (r >= 6 && b[5] <= 4u) g_bkt_wait  = W[b[5]];
+    if (r >= 7 && b[6] <= 3u) g_bkt_delay = D[b[6]];
 }
 
 static void save_cur(u32 k)
@@ -1271,7 +1286,9 @@ static void sub_apply(int row, int k)
             toggle_ui();
             return;
         }
+        save_cfg();                 /* 参数落盘，重启后保留 */
         sub_hide();
+        page_render();              /* 主菜单「包围 N」要跟着变 */
         sub_show(row);
         return;
     }
