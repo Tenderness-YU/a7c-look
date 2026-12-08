@@ -96,7 +96,7 @@ def main():
         pat = '*.so *.adf *.bin kpath out.txt'
     else:
         pat = '*.so *.adf *.bin *.log kpath out.txt'
-    cam.sh('cd %s && rm -f %s 2>/dev/null; df -k /tmp | tail -1' % (REMOTE, pat), timeout=90)
+    cam.sh('cd %s && rm -f %s 2>/dev/null; echo 1 > probe_on; df -k /tmp | tail -1' % (REMOTE, pat), timeout=90)
 
     j = cam.C()
     # 2. 载荷：远端名直接用版本文件名（menu3c.so 等），并写 kpath 让 stub 去加载它。
@@ -114,8 +114,7 @@ def main():
         st, _ = j.write_file(REMOTE + '/long.adf', adf)
         print('[写] long.adf  st=0x%08x  (%d B)' % (st if isinstance(st, int) else 0, len(adf)))
 
-    # 3. 开关
-    cam.sh('echo 1 > %s/probe_on' % REMOTE, timeout=60)
+    # 3. 开关（已在上面清理时置位）
 
     if a.no_inject:
         print('（--no-inject：未触发加载）')

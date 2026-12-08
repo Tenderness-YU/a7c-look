@@ -125,6 +125,22 @@ def main():
     if not 0 <= args.pick < len(looks):
         raise SystemExit("--pick 超出范围")
 
+    # 快通道：模块已加载且 catalog digest 与本地一致 -> 什么都不用做
+    import struct as _st
+    want = "%08x" % _st.unpack("<I", data[-4:])[0]
+    rc, out = sh(cam, "echo D=$(cat %s/a7c_digest 2>/dev/null); grep -c zvc_fl4 /proc/modules"
+                 % REMOTE, timeout=25)
+    have, loaded = "", False
+    for line in (out or "").splitlines():
+        line = line.strip()
+        if line.startswith("D="):
+            have = line[2:].strip().lower()
+        elif line.isdigit():
+            loaded = int(line) >= 1
+    if (not args.no_insmod) and loaded and have == want:
+        print("  [快通道] zvc_fl4 已加载且 digest=%s 与本地一致，跳过上传与灌装" % want)
+        return 0
+
     print("\n[1/4] 上传 loader 与 bundle")
     put(cam, j, LOADER, REMOTE_LOADER, mode="755")
     put(cam, j, args.bundle, REMOTE_BUNDLE)
