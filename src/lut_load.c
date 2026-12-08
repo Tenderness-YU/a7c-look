@@ -41,10 +41,10 @@ typedef unsigned long usize;
 #define BUNDLE_HEADER 20u
 #define ENTRY_V2 2204u
 #define ENTRY_V1 2156u
-#define MAX_BUNDLE (BUNDLE_HEADER + 40u * ENTRY_V2 + 4u)   /* 2026-12-09：支持单包 37 档 */
+#define MAX_BUNDLE (BUNDLE_HEADER + 18u * ENTRY_V2 + 4u)
 
 #define PKT_SIZE 2048u
-#define MAX_SLOT 64u
+#define MAX_SLOT 24u
 
 static u8 g_file[MAX_BUNDLE + 64u];
 static u8 g_pkt[PKT_SIZE];
@@ -210,7 +210,7 @@ int main(int argc, char **argv)
     out(" stride="); out_num((long)stride); out("\n");
 
     if (version != 2 || stride != ENTRY_V2) { out("need v2 bundle\n"); return 3; }
-    if (!count || count > 40) { out("bad count\n"); return 3; }
+    if (!count || count > 18) { out("bad count\n"); return 3; }
     if (tot != (long)(BUNDLE_HEADER + count * stride + 4u)) { out("size mismatch\n"); return 3; }
     if (base + count > MAX_SLOT) { out("slots overflow\n"); return 3; }
     if (pick >= count) { out("pick out of range\n"); return 3; }

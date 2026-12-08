@@ -724,7 +724,7 @@ static int text_px(const char *s)
         } else if (c >= 'a' && c <= 'z') {
             w += g_fwa;
         } else {
-            w += 11;                            /* _ - / : | 实测与字母同宽（9 会低估 → 名字左溢出） */
+            w += 9;                             /* | / : _ - 等 */
         }
     }
     return w + 6;
@@ -981,7 +981,7 @@ static const char *const BUILTIN_NAMES[BUILTIN_CNT] = {
     "æ¯è¾¾ 2383",                   /* 柯达 2383 */
     "CineStill 800T"
 };
-#define LUT_MAX     24      /* 内核实测上限：25 档即 EINVAL */
+#define LUT_MAX     18
 #define LUT_NAME    40
 #define LUT_ENTRY   2204u
 #define LUT_HDR     20u
@@ -1320,7 +1320,7 @@ static void decode_entry(const unsigned char *e, uint32_t slot)
     for (i = 0; i < 1620u; i++) g_pkt[428 + i] = e[532 + i];  /* grid1620 */
 }
 
-static unsigned char g_lutbuf[60000];   /* 24 档包 ≈ 53 KB */
+static unsigned char g_lutbuf[40000];
 
 /* Fsys_Open 只认 B:/ 盘符路径；/setting/... 必须用 open(2) 读 */
 static long read_posix(const char *path, unsigned char *buf, long cap)
@@ -1598,7 +1598,7 @@ static void draw_lut(void)
         place(ui.accents[row], 0, STRIP_X0 + 1, y + 1, 4, STRIP_CELL_H - 2);
         ui.set_color(ui.accents[row], on ? C_ACCENT : C_MUTED);
         if (i == 0) {
-            lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "BUILT-IN 18");  /* 该页字体只有 ASCII 字形，中文会乱码 */
+            lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "内置18款");
         } else if (i <= lut.count) {
             lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "%s", lut.name[i - 1]);
         } else {
@@ -1608,9 +1608,7 @@ static void draw_lut(void)
          * 不能用「框给满宽度让 label 自己居中」——那会变成居中排。 */
         {
             int tw = text_px(ui.texts[row + 2]) - 6;
-            /* 长名字（如 SONY_FUJI_KODAK）实测比估值宽几像素，
-             * 框给 +12 余量、左边缘退到 +8，保证不出左侧边框。 */
-            place(ui.labels[row + 2], 1, STRIP_X0 + 8, y + 6, tw + 12, 28);
+            place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6, tw, 28);
         }
         ui.set_text(ui.labels[row + 2], ui.texts[row + 2]);
     }
