@@ -99,7 +99,8 @@ def main():
     pcm = normalize(pcm)
     pcm = envelope(pcm, RATE, a.gain_db)
 
-    blob = bytearray(encode_adf(pcm))
+    # 相机只接受 mode=0 的帧（帧头 00/06/08）；mode=1 的 0x10 会让音频通道崩
+    blob = bytearray(encode_adf(pcm, modes=(0,)))
     while len(blob) % 64:                 # 补到 64 字节整数倍
         blob += b'\x00'
     if len(blob) > MAX_BYTES:
