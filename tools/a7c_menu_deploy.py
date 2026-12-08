@@ -139,25 +139,28 @@ def main():
             pass
         time.sleep(3)
 
-    # 5. 等日志稳定
-    def wait_log(path, label, rounds=16):
-        last, txt = -1, ''
+    # 5. 等日志：见到完成标记立刻返回，最长等 8 轮
+    def wait_log(path, label, rounds=8, marker=None):
+        last, txt, still = -1, '', 0
         for _ in range(rounds):
-            time.sleep(1.2)
+            time.sleep(0.5)
             try:
                 txt = rd(cam, path)
             except Exception:
                 txt = ''
             n = len(txt)
-            if n and n == last:
+            if marker and marker in txt:
+                break                      # 已经写完了，不用再等
+            still = still + 1 if (n and n == last) else 0
+            if still >= 2:
                 break
             last = n
         print('--- %s ---' % label)
         print(txt.strip() or '(空)')
         return txt
 
-    wait_log(STUBLOG, 'stub 日志')
-    wait_log(MENULOG, '菜单日志')
+    wait_log(STUBLOG, 'stub 日志', marker='keep')
+    wait_log(MENULOG, '菜单日志', marker='ui r=')
 
     if a.watch:
         print('--- 盯日志 %d 秒（现在去按 MENU）---' % a.watch)

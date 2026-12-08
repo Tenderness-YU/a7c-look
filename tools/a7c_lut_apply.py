@@ -69,12 +69,11 @@ def put(cam, j, local, remote, mode=None):
     d = remote.rsplit("/", 1)[0]
     if d:
         sh(cam, "mkdir -p %s" % d, timeout=30)
-    rc, out = sh(cam, "cp %s %s" % (TMP, remote))
+    rc, out = sh(cam, "mkdir -p %s; cp %s %s; rm -f %s" % (d, TMP, remote, TMP))
     if rc != 0:
         raise SystemExit("cp 失败 %s: %s" % (remote, out.strip()[:120]))
     if mode:
         sh(cam, "chmod %s %s" % (mode, remote), timeout=30)
-    sh(cam, "rm -f " + TMP, timeout=30)
     return data
 
 
