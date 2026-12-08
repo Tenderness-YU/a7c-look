@@ -30,3 +30,7 @@ $CC -target arm-linux-gnueabihf -mcpu=cortex_a5-neon -mfpu=vfpv3-d16 \
 
 ls -l "$OUT/look.so"
 echo "LOOK_BUILD_TAG = $TAG"
+
+# —— 编译即发布：同步到 payloads 并自检（防止「改了 build 忘了 payloads」）——
+cp "$OUT/look.so" "$ROOT/payloads/look.so"
+python "$ROOT/tools/check_release.py"

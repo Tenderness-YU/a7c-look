@@ -23,3 +23,7 @@ $CC -target arm-linux-gnueabi -mcpu=cortex_a5 -mfloat-abi=soft -Os -std=gnu99 -f
     -Wl,--gc-sections -Wl,--strip-all -o "$OUT/menusfx.so" "$ROOT/src/menusfx.c"
 
 ls -l "$OUT/menusfx.so"
+
+# —— 编译即发布：同步到 payloads 并自检（防止「改了 build 忘了 payloads」）——
+cp "$OUT/menusfx.so" "$ROOT/payloads/menusfx.so"
+python "$ROOT/tools/check_release.py"
