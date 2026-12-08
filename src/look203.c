@@ -981,7 +981,7 @@ static const char *const BUILTIN_NAMES[BUILTIN_CNT] = {
     "æ¯è¾¾ 2383",                   /* 柯达 2383 */
     "CineStill 800T"
 };
-#define LUT_MAX     18
+#define LUT_MAX     24      /* 内核实测上限：25 档即 EINVAL */
 #define LUT_NAME    40
 #define LUT_ENTRY   2204u
 #define LUT_HDR     20u
@@ -1320,7 +1320,7 @@ static void decode_entry(const unsigned char *e, uint32_t slot)
     for (i = 0; i < 1620u; i++) g_pkt[428 + i] = e[532 + i];  /* grid1620 */
 }
 
-static unsigned char g_lutbuf[40000];
+static unsigned char g_lutbuf[60000];   /* 24 档包 ≈ 53 KB */
 
 /* Fsys_Open 只认 B:/ 盘符路径；/setting/... 必须用 open(2) 读 */
 static long read_posix(const char *path, unsigned char *buf, long cap)

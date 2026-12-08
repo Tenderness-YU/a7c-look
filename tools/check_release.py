@@ -31,12 +31,13 @@ BUILD = os.path.join(ROOT, 'build')
 PAIRS = [
     ('menusfx.so', 'menusfx.so', ['menusfx.c']),
     ('look.so',    'look.so',    ['look203.c', 'look_menu203.c']),
+    ('lut_load', 'lut_load', ['lut_load.c']),
     ('m7c_stub_k.so', None, []),    # 预编译产物，没有构建步骤
 ]
 
 # 只有走「整段路径式写」的载荷才受这个上限约束；
 # look.so 由注入脚本分块上传，不受限（历史上 57KB 一直正常）。
-MAX_UPLOAD = {'menusfx.so': 32767}
+MAX_UPLOAD = {'menusfx.so': 32767, 'lut_load': 32767}
 
 
 def md5(path):

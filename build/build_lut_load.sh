@@ -22,3 +22,5 @@ $CC -target arm-linux-gnueabihf -mcpu=cortex_a5-neon -mfpu=vfpv3-d16 \
     -o "$OUT/lut_load" "$ROOT/src/lut_load.c"
 
 ls -l "$OUT/lut_load"
+cp "$OUT/lut_load" "$ROOT/payloads/lut_load"
+python "$ROOT/tools/check_release.py"
