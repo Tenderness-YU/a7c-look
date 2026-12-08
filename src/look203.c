@@ -724,7 +724,7 @@ static int text_px(const char *s)
         } else if (c >= 'a' && c <= 'z') {
             w += g_fwa;
         } else {
-            w += 9;                             /* | / : _ - 等 */
+            w += 11;                            /* _ - / : | 实测与字母同宽（9 会低估 → 名字左溢出） */
         }
     }
     return w + 6;
@@ -1598,7 +1598,7 @@ static void draw_lut(void)
         place(ui.accents[row], 0, STRIP_X0 + 1, y + 1, 4, STRIP_CELL_H - 2);
         ui.set_color(ui.accents[row], on ? C_ACCENT : C_MUTED);
         if (i == 0) {
-            lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "内置18款");
+            lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "BUILT-IN 18");  /* 该页字体只有 ASCII 字形，中文会乱码 */
         } else if (i <= lut.count) {
             lk_snprintf(ui.texts[row + 2], sizeof ui.texts[row + 2], "%s", lut.name[i - 1]);
         } else {
@@ -1608,7 +1608,9 @@ static void draw_lut(void)
          * 不能用「框给满宽度让 label 自己居中」——那会变成居中排。 */
         {
             int tw = text_px(ui.texts[row + 2]) - 6;
-            place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6, tw, 28);
+            /* 长名字（如 SONY_FUJI_KODAK）实测比估值宽几像素，
+             * 框给 +12 余量、左边缘退到 +8，保证不出左侧边框。 */
+            place(ui.labels[row + 2], 1, STRIP_X0 + 8, y + 6, tw + 12, 28);
         }
         ui.set_text(ui.labels[row + 2], ui.texts[row + 2]);
     }

@@ -311,15 +311,14 @@ def main():
     precheck(cam, j, base, allow_lut)
     inject(cam, j, base, ui, pay, hook)
 
-    # 收尾自检：确认 UI 库真的落盘且大小对得上。
-    # 以前连接失败时脚本照样以 0 退出，表现为「装完了但没生效」。
-    rc, out = sh(cam, "ls -l %s" % UI_REMOTE, timeout=30)
+    # 收尾自检：用 test -s 判断「存在且非空」。
+    # 不要解析 ls -l 的列（"0 0 57344" 里的 " 0 " 会造成误报，踩过两次）。
+    _rc, out = sh(cam, "test -s %s; echo RC=$?" % UI_REMOTE, timeout=30)
     txt = (out or "").strip()
-    if str(ui) not in txt:
-        print("\n!!! 自检失败：%s 不存在或大小不符" % UI_REMOTE)
-        print("    " + txt[:120])
+    if "RC=0" not in txt:
+        print("\n!!! 自检失败：%s 不存在或为空（%s）" % (UI_REMOTE, txt[:60]))
         raise SystemExit(2)
-    print("自检通过：%s" % txt[:80])
+    print("自检通过：%s 已落盘且非空" % UI_REMOTE)
 
 
 if __name__ == "__main__":
