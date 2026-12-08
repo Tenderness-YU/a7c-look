@@ -967,18 +967,9 @@ static char g_lut_root[40] = LUT_DIR;
  * 名字用上游 short_names.h 的通俗简称。顺序必须和 raw 的 18 个报文一一对应。 */
 static const char *const BUILTIN_NAMES[BUILTIN_CNT] = {
     "FL", "FL2", "FL3", "IN", "PT",
-    "å¯å£« Pro",                    /* 富士 Pro */
-    "å¯å£« CC",                     /* 富士 CC */
-    "å¯å£« NC",                     /* 富士 NC */
-    "å¯å£« RA",                     /* 富士 RA */
-    "å¯å£« NN",                     /* 富士 NN */
-    "å¯å£« AC",                     /* 富士 AC */
-    "GR æ­£ç",                     /* GR 正片 */
-    "GR è´ç",                     /* GR 负片 */
-    "å¾å¡ M9",                     /* 徕卡 M9 */
-    "æ¯è¾¾ P400",                   /* 柯达 P400 */
-    "æ¯è¾¾ G200",                   /* 柯达 G200 */
-    "æ¯è¾¾ 2383",                   /* 柯达 2383 */
+    "富士 Pro", "富士 CC", "富士 NC", "富士 RA", "富士 NN", "富士 AC",
+    "GR 正片", "GR 负片",
+    "徕卡 M9", "柯达 P400", "柯达 G200", "柯达 2383",
     "CineStill 800T"
 };
 #define LUT_MAX     18
