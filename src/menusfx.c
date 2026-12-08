@@ -978,10 +978,16 @@ static void tile_text(int i, const char *t, const char *v)
 static void grid_paint(void)
 {
     const struct m7c_theme *t = &THEMES[g_theme];
-    int i;
+    static unsigned char nav_c[4];
+    int i, q;
+    /* 底行颜色 = 背景 70% + 强调色 30%，淡一档，不抢功能格 */
+    for (q = 0; q < 3; q++)
+        nav_c[q] = (unsigned char)((int)t->bg[q] + ((int)t->acc[q] - (int)t->bg[q]) * 3 / 10);
+    nav_c[3] = 255;
     for (i = 0; i < 9; i++) {
         if (!g_tile[i] || !set_color) continue;
-        set_color((void *)g_tile[i], (i >= 6) ? t->bg : t->hl);
+        /* 底三格（上一页/下一页/关闭）用主题强调色，和功能格明显区分 */
+        set_color((void *)g_tile[i], t->hl);   /* 九格统一同色 */
     }
 }
 
@@ -1404,7 +1410,7 @@ static void build_ui(void)
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
      * ITEMS[].proc 全为 0，没有任何功能再走原生 proc，借壳成了纯负担。 */
 
-    g_layer_id = gen_id("A7C_MSFA");
+    g_layer_id = gen_id("A7C_MSFE");
     if (get_layer) {
         void *ex = get_layer((void *)g_system, &g_layer_id);
         if (ex) { Ws("同名层已存在，放弃\n"); return; }
@@ -1422,9 +1428,9 @@ static void build_ui(void)
     g_tile[3] = make_panel(6.0f, 184.0f, 132.0f, 118.0f, (3 >= 6) ? DARK : HL);
     g_tile[4] = make_panel(144.0f, 184.0f, 132.0f, 118.0f, (4 >= 6) ? DARK : HL);
     g_tile[5] = make_panel(282.0f, 184.0f, 132.0f, 118.0f, (5 >= 6) ? DARK : HL);
-    g_tile[6] = make_panel(6.0f, 310.0f, 132.0f, 118.0f, (6 >= 6) ? DARK : HL);
-    g_tile[7] = make_panel(144.0f, 310.0f, 132.0f, 118.0f, (7 >= 6) ? DARK : HL);
-    g_tile[8] = make_panel(282.0f, 310.0f, 132.0f, 118.0f, (8 >= 6) ? DARK : HL);
+    g_tile[6] = make_panel(6.0f, 310.0f, 132.0f, 59.0f, (6 >= 6) ? DARK : HL);   /* 底行高度减半 */
+    g_tile[7] = make_panel(144.0f, 310.0f, 132.0f, 59.0f, (7 >= 6) ? DARK : HL);   /* 底行高度减半 */
+    g_tile[8] = make_panel(282.0f, 310.0f, 132.0f, 59.0f, (8 >= 6) ? DARK : HL);   /* 底行高度减半 */
     g_tit[0] = make_label("--------------", 14.0f, 68.0f, 116.0f, 40.0f);
     g_val[0] = make_label("--------------", 14.0f, 120.0f, 116.0f, 40.0f);
     g_tit[1] = make_label("--------------", 152.0f, 68.0f, 116.0f, 40.0f);
