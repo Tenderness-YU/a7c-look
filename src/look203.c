@@ -653,6 +653,59 @@ static void trace_applied(int idx, unsigned change, int saved_sel)
  * 字号约 22px，由 `"01/06"` 五个字符刚好填满 56px 反推（数字宽 ≈ 11px、
  * 中文全角 ≈ 22px）。末尾 +6 是安全余量：宁可文字比目标左边缘偏右 3px，
  * 也不要因为估大而把字切掉。 */
+static int fg_count(const char *s)
+{
+    int n = 0;
+    if (!s) return 0;
+    while (*s) {
+        if (((unsigned char)*s & 0xc0) == 0xc0) n++;
+        s++;
+    }
+    return n;
+}
+
+/* 全角字符宽度（px）：运行期可从 /tmp/jiritsu/look_pxw 读取，
+ * 方便在不重编的情况下校准中文名的左对齐误差。 */
+#define PXW_PATH "/tmp/jiritsu/look_pxw"
+static int g_fwp = 21;      /* 全角（中文）单字宽，2026-12-08 实测校准 */
+static int g_fwa = 11;      /* 小写字母单字宽 */
+static int g_fwu = 11;      /* 大写字母单字宽，实测 13 偏大 */
+
+static void pxw_poll(uint32_t now)
+{
+    static uint32_t last;
+    long fd, n;
+    char b[8];
+    int i, v = 0;
+    if ((uint32_t)(now - last) < 400u) return;
+    last = now;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)PXW_PATH, 0u, 0u);
+    if (fd < 0) { g_fwp = 22; return; }
+    n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)b, 7u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (n <= 0) return;
+    for (i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0');
+    if (v >= 14 && v <= 28) g_fwp = v;
+    /* 第二个旋钮：小写字母宽度 */
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/look_pxa", 0u, 0u);
+    if (fd < 0) { g_fwa = 11; return; }
+    n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)b, 7u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (n <= 0) return;
+    v = 0;
+    for (i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0');
+    if (v >= 6 && v <= 16) g_fwa = v;
+    /* 第三个旋钮：大写字母宽度 */
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/tmp/jiritsu/look_pxu", 0u, 0u);
+    if (fd < 0) { g_fwu = 13; return; }
+    n = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)b, 7u);
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (n <= 0) return;
+    v = 0;
+    for (i = 0; i < n && b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0');
+    if (v >= 8 && v <= 18) g_fwu = v;
+}
+
 static int text_px(const char *s)
 {
     int w = 0;
@@ -660,16 +713,16 @@ static int text_px(const char *s)
     while (*s) {
         unsigned char c = (unsigned char)*s++;
         if (c >= 0xc0) {                        /* UTF-8 多字节首字节 = 全角 */
-            w += 22;
+            w += g_fwp;
             while (((unsigned char)*s & 0xc0) == 0x80) s++;
         } else if (c == ' ') {
             w += 6;
         } else if (c >= '0' && c <= '9') {
             w += 11;
         } else if (c >= 'A' && c <= 'Z') {
-            w += 13;
+            w += g_fwu;
         } else if (c >= 'a' && c <= 'z') {
-            w += 11;
+            w += g_fwa;
         } else {
             w += 9;                             /* | / : _ - 等 */
         }
@@ -1551,7 +1604,12 @@ static void draw_lut(void)
         } else {
             ui.texts[row + 2][0] = 0;
         }
-        place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6, STRIP_X1 - STRIP_X0 - 20, 28);
+        /* 滤镜名左对齐：框宽 = 文字宽，左边缘固定在 STRIP_X0 + 12。
+         * 不能用「框给满宽度让 label 自己居中」——那会变成居中排。 */
+        {
+            int tw = text_px(ui.texts[row + 2]) - 6;
+            place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6, tw, 28);
+        }
         ui.set_text(ui.labels[row + 2], ui.texts[row + 2]);
     }
 
@@ -1851,7 +1909,13 @@ static void draw_look_page(void)
         place(ui.accents[row], 0, STRIP_X0 + 1, y + 1, 4, STRIP_CELL_H - 2);
         ui.set_color(ui.accents[row], is_cur ? C_ACCENT : C_MUTED);
         strip_text(ui.texts[row + 2], sizeof ui.texts[row + 2], index);
-        place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6, STRIP_X1 - STRIP_X0 - 20, 28);
+        /* 滤镜名左对齐：框宽 = 文字宽，左边缘固定在 STRIP_X0 + 12 */
+        /* 框宽 = 文字宽 - 6：text_px 自带 +6 余量，居中时看不出，
+         * 但右对齐文字 + 左对齐定位时这 6px 会直接体现成「整体偏右一格」。 */
+        /* 全角字符实际渲染约 21px（text_px 按 22 估），中文名会累计偏右，
+         * 所以每个全角字再减 1px。ASCII 名不受影响。 */
+        place(ui.labels[row + 2], 1, STRIP_X0 + 12, y + 6,
+              text_px(ui.texts[row + 2]) - 6, 28);
         ui.set_text(ui.labels[row + 2], ui.texts[row + 2]);
     }
 
