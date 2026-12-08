@@ -39,6 +39,18 @@ def rd(cam, path):
     return d.decode('latin1', 'replace') if st == 0 else ''
 
 
+_T0 = [0.0]
+
+
+def lap(msg):
+    """打印分段耗时，用来定位部署卡在哪一步。"""
+    if not _T0[0]:
+        _T0[0] = time.time()
+        print('[  0.0s] %s' % msg)
+        return
+    print('[%5.1fs] %s' % (time.time() - _T0[0], msg))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--so', default=os.path.join(ROOT, 'payloads', 'menusfx.so'))
@@ -74,29 +86,38 @@ def main():
     # 0. 预检：旧载荷还挂在内存里时，新载荷的 AdfCh 注册必定失败（槽位被占），
     #    构造函数会在「注册失败」处直接退出 —— 等于白部署。只有断电重启能清干净。
     if not a.force:
-        code, mo = cam.sh('cat /proc/162/maps', timeout=90)
-        # 只认真正的 maps 行（以 "xxxxxxxx-xxxxxxxx 权限" 开头）。
-        # cam.sh 失败时返回的提示文本里也可能出现 /tmp/jiritsu/，不能一起数进去。
-        # 另外排除 libJit.so：cam.sh 靠注入它执行命令，它永远在映射里。
+        # 用 stub 日志里那行「jiritsu maps before dlopen = N」判断旧载荷是否还活着。
+        # 以前这里是 `cat /proc/162/maps`：几百 KB 输出必然超时（90s × 重试），
+        # 实测把整个部署拖到 196 秒。小文件读取只要 0.8 秒，信号完全等价。
+        try:
+            st, raw = cam.C().read_file(STUBLOG)
+            txt = raw.decode('utf-8', 'replace') if raw else ''
+        except Exception:
+            txt = ''
         nold = 0
-        for l in (mo or '').splitlines():
-            if not re.match(r'^[0-9a-f]{6,8}-[0-9a-f]{6,8}\s', l):
-                continue
-            if '/tmp/jiritsu/' in l and 'libJit.so' not in l:
-                nold += 1
-        if nold:
-            print('! 检测到 %d 个旧载荷映射（/tmp/jiritsu/*.so 仍在内存）' % nold)
+        for line in txt.splitlines():
+            if 'maps before dlopen =' in line:
+                try:
+                    nold = int(line.split('=', 1)[1].strip())
+                except Exception:
+                    nold = 0
+        if nold > 1:
+            print('! 检测到 %d 个旧载荷映射（stub 日志记录）' % nold)
             print('  新载荷会因音频注册槽被占而失败。请先断电重启：')
             print('    关机 → 取出电池 3 秒 → 装回 → 插线')
             print('  确认干净后再跑本命令（--force 可跳过此检查，但通常无效）')
             return 2
 
+    lap('清场')
     # 1. 清场。--no-inject / --keep-logs 时不动日志（防止删掉上一次崩溃的现场）
     if a.keep_logs or a.no_inject:
-        pat = '*.so *.adf *.bin kpath out.txt'
+        pat = '*.so *.adf *.bin kpath'
     else:
-        pat = '*.so *.adf *.bin *.log kpath out.txt'
-    cam.sh('cd %s && rm -f %s 2>/dev/null; echo 1 > probe_on; df -k /tmp | tail -1' % (REMOTE, pat), timeout=90)
+        pat = '*.so *.adf *.bin *.log kpath'
+    # 注意：**绝不能删 out.txt** —— 那就是本条命令写返回值的地方。
+    # 删掉它，shell 会写到已 unlink 的 inode，我们永远读不到完成标记，
+    # 结果是整整 90 秒超时（实测把部署拖到 196 秒）。df/tail 在相机上也不存在。
+    cam.sh('cd %s && rm -f %s 2>/dev/null; echo 1 > probe_on; echo DONE' % (REMOTE, pat), timeout=60)
 
     j = cam.C()
     # 2. 载荷：远端名直接用版本文件名（menu3c.so 等），并写 kpath 让 stub 去加载它。
@@ -106,6 +127,7 @@ def main():
     if len(keep_remote) < 9 or len(keep_remote) > 60:
         print('! 远端路径长度不合适：%r = %d' % (keep_remote, len(keep_remote)))
         return 2
+    lap('写载荷')
     st, _ = j.write_file(keep_remote, blob)
     print('[写] %s  st=0x%08x  (%d B)' % (keep_remote, st if isinstance(st, int) else 0, len(blob)))
     st, _ = j.write_file(REMOTE + '/kpath', keep_remote.encode())
@@ -120,6 +142,7 @@ def main():
         print('（--no-inject：未触发加载）')
         return 0
 
+    lap('注入 stub')
     # 4. 注入 stub
     stub = open(STUB, 'rb').read()
     pad = int(time.time()) % 97
@@ -158,8 +181,11 @@ def main():
         print(txt.strip() or '(空)')
         return txt
 
+    lap('等 stub 日志')
     wait_log(STUBLOG, 'stub 日志', marker='keep')
+    lap('等菜单日志')
     wait_log(MENULOG, '菜单日志', marker='ui r=')
+    lap('完成')
 
     if a.watch:
         print('--- 盯日志 %d 秒（现在去按 MENU）---' % a.watch)
