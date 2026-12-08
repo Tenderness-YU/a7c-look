@@ -1170,10 +1170,11 @@ static void sub_hide(void)
 {
     float p[2];
     int k;
-    if (g_sub_open < 0) return;
+    /* 原来这里是「g_sub_open < 0 就返回 + 只循环 4 行」，
+     * 导致开机时子菜单列常驻、且第 5 行（「开始」）永远不隐藏。 */
     p[0] = -2000.0f; p[1] = 0.0f;
     if (g_subp) set_pos((void *)g_subp, p);
-    for (k = 0; k < 4; k++) {
+    for (k = 0; k < 5; k++) {
         if (g_subrow[k]) set_pos((void *)g_subrow[k], p);
         if (g_sublab[k]) set_pos((void *)g_sublab[k], p);
     }
@@ -1427,7 +1428,7 @@ static void build_ui(void)
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
      * ITEMS[].proc 全为 0，没有任何功能再走原生 proc，借壳成了纯负担。 */
 
-    g_layer_id = gen_id("A7C_MSFE");
+    g_layer_id = gen_id("A7C_MSFF");
     if (get_layer) {
         void *ex = get_layer((void *)g_system, &g_layer_id);
         if (ex) { Ws("同名层已存在，放弃\n"); return; }
@@ -1475,6 +1476,7 @@ static void build_ui(void)
     g_backp = make_panel(BACK_X, BACK_Y, BACK_W, BACK_H, g_subbg);
     g_backlab = make_label("\xE8\xBF\x94\xE5\x9B\x9E", BACK_X + 18.0f, BACK_Y + 6.0f, 60.0f, 32.0f);
     page_render();
+    sub_hide();          /* 初始状态：子菜单列必须藏起来（否则「开始」那行常驻） */
     Ws("ui r="); Wdec(NROWS); Ws("\n");
 }
 
