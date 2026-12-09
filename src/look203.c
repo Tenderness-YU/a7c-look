@@ -3488,8 +3488,14 @@ static void tick(void *self)
     if (g_fn_stat) {
         int fo = g_fn_stat() ? 1 : 0;
         if (fo && !g_fn_was_open) {
-            /* 相机自己记住上次选中位置，我们跟着记，不再归零 */
+            unsigned hlo = 0, hhi = 0;
             g_fn_dstage = 0;
+            (void)hlo; (void)hhi;
+            g_fn_dstage = 0;        /* 探针关闭：Fn 视图不在 heap，见文档 §六 */
+        }
+        if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
+            fn_diff_run();
+            g_fn_dstage = 2;
         }
         /* 全自动差分：Fn 打开后 4 秒，若仍开着就再读一遍 heap 与快照比较 */
         if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
