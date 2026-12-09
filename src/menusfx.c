@@ -391,6 +391,72 @@ static unsigned rd_sd_adf(unsigned char *dst, unsigned cap);
 static unsigned char g_vol_buf[32768];
 static const unsigned char VOL_PCT[3] = { 45u, 70u, 100u };   /* 低/中/高 % */
 
+static void page_render(void);   /* forward */
+
+/* ---------- 超采（码率）位点开关 ---------- */
+static int mem_rd_phy(u32 addr, void *buf, u32 n)
+{
+    long f = sc3(SYS_open, (long)"/dev/mem", 0, 0);
+    u32 done = 0;
+    if (f < 0) return -1;
+    if (sc3(19, f, (long)addr, 0) < 0) { sc3(SYS_close, f, 0, 0); return -2; }
+    while (done < n) {
+        long r = sc3(3, f, (long)((char *)buf + done), (long)(n - done));
+        if (r <= 0) { sc3(SYS_close, f, 0, 0); return -3; }
+        done += (u32)r;
+    }
+    sc3(SYS_close, f, 0, 0);
+    return 0;
+}
+
+static const unsigned char W50[20] = { 0xC1,0xEB,0x0B,0x00,0x06,0,0,0,
+                                       0x37,0x39,0,0,0x04,0,0,0, 0x8F,0xD0,0x03,0x00 };
+static const unsigned char W100[20]= { 0x68,0x20,0x17,0x00,0x07,0,0,0,
+                                       0xAE,0x2F,0,0,0x05,0,0,0, 0x74,0x19,0x03,0x00 };
+static const unsigned char W150[20]= { 0x9C,0xB0,0x22,0x00,0x07,0,0,0,
+                                       0x85,0x47,0,0,0x05,0,0,0, 0x2E,0xA6,0x04,0x00 };
+
+#define HIRES_4K_PA   0x03EA59E0u      /* 4K row0 +0x38  （帧内数百字节，实际 20 字节） */
+static const u32 HIRES_HD_PA[3] = { 0x03EA5E90u, 0x03EA5EF4u, 0x03EA5F58u };
+
+static int bytes_eq(const unsigned char *a, const unsigned char *b, u32 n)
+{
+    u32 i;
+    for (i = 0; i < n; i++) if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+/* 1 = 超采已开，0 = 原厂，-1 = 读不到 */
+static int hires_state(void)
+{
+    unsigned char b[20];
+    if (mem_rd_phy(HIRES_4K_PA, b, 20) != 0) return -1;
+    if (bytes_eq(b, W150, 20)) return 1;
+    if (bytes_eq(b, W100, 20)) return 0;
+    return -1;
+}
+
+static int hires_apply(int on)
+{
+    int i;
+    for (i = 0; i < 3; i++)
+        if (mem_wr_phy(HIRES_HD_PA[i], on ? W100 : W50, 20) != 0) return -1;
+    if (mem_wr_phy(HIRES_4K_PA, on ? W150 : W100, 20) != 0) return -1;
+    return 0;
+}
+
+static void hires_toggle(void)
+{
+    int st = hires_state();
+    int nx = (st == 1) ? 0 : 1;        /* 读不到也按「开」处理 */
+    if (hires_apply(nx) == 0) {
+        Ws("hires -> "); Wdec((u32)nx); NL();
+    } else {
+        Ws("hires fail\n");
+    }
+    page_render();
+}
+
 static u32 build_vol_buf(void)
 {
     u32 i, n = g_adf_len;
@@ -1033,7 +1099,11 @@ static void page_render(void)
         tile_text(5, "主题", THEMES[g_theme].name);
     } else {
         tile_text(0, "扫描音效", ">");
-        for (i = 1; i < 6; i++) tile_text(i, "", "");
+        {
+            int hs = hires_state();
+            tile_text(1, "超采", (hs == 1) ? "开" : ((hs == 0) ? "关" : "?"));
+        }
+        for (i = 2; i < 6; i++) tile_text(i, "", "");
     }
     tile_text(6, "上一页", "");
     tile_text(7, "下一页", "");
@@ -1404,6 +1474,7 @@ static void on_touch(int x, int y)
             else if (i == 5) { g_theme = (g_theme + 1) % 3; apply_theme(); save_cfg(); return; }
         } else {
             if (i == 0) do_set(ROW_SCAN, 0);
+            else if (i == 1) { hires_toggle(); return; }
         }
         page_render();
     }
@@ -1456,7 +1527,7 @@ static void build_ui(void)
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
      * ITEMS[].proc 全为 0，没有任何功能再走原生 proc，借壳成了纯负担。 */
 
-    g_layer_id = gen_id("A7C_MSFP");
+    g_layer_id = gen_id("A7C_MSFQ");
     if (get_layer) {
         void *ex = get_layer((void *)g_system, &g_layer_id);
         if (ex) { Ws("同名层已存在，放弃\n"); return; }

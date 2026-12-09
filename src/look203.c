@@ -2025,6 +2025,10 @@ static void hamb_layout(int on)
  * 不猜模块基址、不用偏移 —— 按偏移算会因为固件 build 不同而失败。 */
 typedef int (*menu_stat_fn)(void);
 static menu_stat_fn g_menu_stat, g_pb_stat, g_sp_stat;
+static menu_stat_fn g_rec_stat;      /* CmnRecUtil::getMovRecSts() 录制状态枚举 */
+static menu_stat_fn g_run_stat;      /* CmnForUseMultipleViewStatus::getMovieRunningStatus() */
+static menu_stat_fn g_dir_stat;      /* CmnForUseMultipleViewStatus::getDirectRecStatus() */
+static menu_stat_fn g_mode_stat;     /* CmnForUseMultipleViewStatus::getMovieModeStatus() */
 
 static void resolve_vu(void)
 {
@@ -2038,6 +2042,18 @@ static void resolve_vu(void)
     if (!g_sp_stat)
         g_sp_stat = (menu_stat_fn)g_dlsym((void *)0,
             "_ZN27CmnForUseMultipleViewStatus20getSpecialModeStatusEv");
+    if (!g_rec_stat)
+        g_rec_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN10CmnRecUtil12getMovRecStsEv");
+    if (!g_run_stat)
+        g_run_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus21getMovieRunningStatusEv");
+    if (!g_dir_stat)
+        g_dir_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus18getDirectRecStatusEv");
+    if (!g_mode_stat)
+        g_mode_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus18getMovieModeStatusEv");
 }
 
 /* USB 连着时屏幕是「USB 连接」页，那几个 getter 都不变，
@@ -2418,6 +2434,24 @@ static int in_live_view(void)
     m = g_menu_stat();
     p = g_pb_stat ? g_pb_stat() : 0;
     sp = g_sp_stat ? g_sp_stat() : 0;
+    /* 录制中把左下角三横线挪走：它会压住相机自己的录制计时。
+     * getMovRecSts() 在 viewUnified2 的 .dynsym 里，录制中返回非 0。 */
+    if (g_rec_stat) {
+        int r = g_rec_stat();
+        int b = g_run_stat ? g_run_stat() : 0;
+        int c = g_dir_stat ? g_dir_stat() : 0;
+        int d = g_mode_stat ? g_mode_stat() : 0;
+        static int l1 = -99, l2 = -99, l3 = -99, l4 = -99;
+        if (r != l1) { l1 = r; klog("RA", r); }
+        if (b != l2) { l2 = b; klog("RB", b); }
+        if (c != l3) { l3 = c; klog("RC", c); }
+        if (d != l4) { l4 = d; klog("RD", d); }
+        /* 拨到电影档 或 正在录 → 三横线让位（它会压住录制计时） */
+        if (d != 0) return 0;
+        if (c != 0) return 0;
+        if (b != 0) return 0;
+        if (r == 2) return 0;
+    }
     return (m | p | sp) == 0;
 }
 
