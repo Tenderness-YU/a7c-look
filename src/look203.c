@@ -3497,17 +3497,13 @@ static void tick(void *self)
             fn_diff_run();
             g_fn_dstage = 2;
         }
-        /* 全自动差分：Fn 打开后 4 秒，若仍开着就再读一遍 heap 与快照比较 */
-        if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
-            fn_diff_run();
-            g_fn_dstage = 2;
-        }
         g_fn_was_open = fo;
     }
 
-    /* 左下角按钮：浮层或音效菜单打开时让位 */
+    /* 左下角按钮：浮层 / 音效菜单 / Fn 菜单打开时让位 */
     {
-        int want = (!ui.menu.visible && !MENU_OPEN_FLAG && in_live_view());
+        int fn_open = (g_fn_stat && g_fn_stat()) ? 1 : 0;
+        int want = (!ui.menu.visible && !MENU_OPEN_FLAG && in_live_view() && !fn_open);
         if (want != ui.hamb_shown) { ui.hamb_shown = want; hamb_layout(want); }
     }
 
