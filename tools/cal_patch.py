@@ -35,7 +35,14 @@ SITES = {
                                           '002380f8e83607f0fdf8b0f8ea8607f0f9f8'),
                              bytes.fromhex('b9f80430b9f80890b3f5706f04bf40f2807340f23849a0f8ea36'
                                           'a0f8ec969846002380f8e83600bf00bf')),
+    # 4K 29.97p 100M 行（行基址 0x8DF9A8）：档位 4K 8bit 4:2:0 -> 4K 10bit 4:2:2
+    'cfg0_prof': (0x03EA59CD, bytes.fromhex('643301000507'), bytes.fromhex('7a3302010406')),
+    # 同一行 +0x38：目标 97M / 峰值 100M / CPB 104M -> 145.5M / 150M / 156M
+    'cfg0_rate': (0x03EA59E0,
+                  bytes.fromhex('6820170007000000ae2f00000500000074190300'),
+                  bytes.fromhex('9cb02200' '07000000' '85470000' '05000000' '2ea60400')),
 }
+
 
 
 def rd(cam, pa, length):
