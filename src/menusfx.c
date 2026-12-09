@@ -432,6 +432,9 @@ static int inject_kind16(void)
                 u32 row = base + i * 4u;
                 u32 phys = w[6];
                 u32 nb = build_vol_buf();
+                /* 注意：**只能写文件本身的长度**（nb = g_adf_len）。
+                 * 曾尝试「补零到 w[7] 容量再写」——w[7] 并不是真实缓冲容量，
+                 * 多写 2880 字节会踩坏相邻内存，表现为之后随便一个操作就复位。 */
                 if (mem_wr_phy(phys, g_vol_buf, nb) != 0) return -3;
                 if (mem_wr_phy(row + 8u, &nb, 4u) != 0) return -4;
                 Ws("inj row="); Whex(row); Ws(" phys="); Whex(phys);
@@ -1189,6 +1192,7 @@ static void sub_show(int row)
     int multi = (row == ROW_CUR && cur_pages() > 1);
     int bkt = (g_page == 0 && row == 2);
     if (bkt) { n = 5; cur = -1; multi = 0; }
+    Ws("sh\n");
 
 
     /* 整列背景：高度按选项数（4 行满高，少则按实际） */
@@ -1295,9 +1299,24 @@ static void sub_apply(int row, int k)
     }
     /* 「当前音效」的第 4 格是翻页键：翻完重绘，不关闭浮窗 */
     if (row == ROW_CUR && cur_pages() > 1 && k == SUB_PER_PAGE) {
-        g_sub_page = (g_sub_page + 1) % cur_pages();
-        sub_hide();
+        int p;
+        Ws("pg a\n");
+        p = cur_pages();
+        Ws("pg b p="); Wdec((u32)p); NL();
+        if (p < 1) p = 1;
+        /* 不用取模：改用加减，避免编译器生成除法（之前崩在取模那一行） */
+        {
+            int nx = g_sub_page + 1;
+            if (nx < 0 || nx >= p) nx = 0;
+            g_sub_page = nx;
+        }
+        Ws("pgc\n");
+        /* **不要再调 sub_hide()**：sub_show 本身会把多余行移出屏。
+         * 同一帧里「先把 5 行移出屏、再移回来」会让渲染线程崩
+         * （2026-12-09 实测：点音效翻页键必复位，日志停在取模之后）。
+         * 只重画、不隐藏，位置变化是一次性的。 */
         sub_show(row);
+        Ws("pg e\n");
         return;
     }
     if (row >= NITEMS) {
@@ -1428,7 +1447,7 @@ static void build_ui(void)
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
      * ITEMS[].proc 全为 0，没有任何功能再走原生 proc，借壳成了纯负担。 */
 
-    g_layer_id = gen_id("A7C_MSFF");
+    g_layer_id = gen_id("A7C_MSFN");
     if (get_layer) {
         void *ex = get_layer((void *)g_system, &g_layer_id);
         if (ex) { Ws("同名层已存在，放弃\n"); return; }
