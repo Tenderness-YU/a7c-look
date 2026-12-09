@@ -562,7 +562,7 @@ static u32 g_vallab[NROWS + 1];
 static char g_buf[9][40];   /* 宫格 9 格 */
 static char g_vbuf[9][24];
 /* g_val[NROWS] 已删除：行文本改由 item_cur() 实时取值 */
-static u32 g_subrow[5], g_sublab[5], g_subp;
+static u32 g_subrow[5], g_sublab[5], g_subp, g_subp4;
 /* ===== 九宫格布局 =====
  * 3 列 × 3 行：上 6 格功能，下 3 格固定「上一页 / 下一页 / 关闭」。
  * 坐标用静态表，避免运行期 int->float（softfp 会走 libcall）。 */
@@ -1177,6 +1177,7 @@ static void sub_hide(void)
      * 导致开机时子菜单列常驻、且第 5 行（「开始」）永远不隐藏。 */
     p[0] = -2000.0f; p[1] = 0.0f;
     if (g_subp) set_pos((void *)g_subp, p);
+    if (g_subp4) set_pos((void *)g_subp4, p);
     for (k = 0; k < 5; k++) {
         if (g_subrow[k]) set_pos((void *)g_subrow[k], p);
         if (g_sublab[k]) set_pos((void *)g_sublab[k], p);
@@ -1196,11 +1197,19 @@ static void sub_show(int row)
 
 
     /* 整列背景：高度按选项数（4 行满高，少则按实际） */
-    if (g_subp) {
+    /* 背景板：4 行用 g_subp4，5 行（对焦包围）用 g_subp。
+     * **不能对已存在的面板调 setSize** —— 引擎不支持后期改尺寸，调用即崩
+     * （2026-12-09 实测：点「当前音效」直接复位）。所以预建两块，按需选用。 */
+    {
         float bp[2];
+        float off[2];
+        u32 on = (n >= 5) ? g_subp : g_subp4;
+        u32 offp = (n >= 5) ? g_subp4 : g_subp;
         bp[0] = SUB_X;
         bp[1] = SUB_LY[0] - 8.0f;
-        set_pos((void *)g_subp, bp);
+        off[0] = -2000.0f; off[1] = 0.0f;
+        if (on) set_pos((void *)on, bp);
+        if (offp && offp != on) set_pos((void *)offp, off);
     }
 
     for (k = 0; k < 5; k++) {
@@ -1447,7 +1456,7 @@ static void build_ui(void)
     /* MGR 借壳（g_mgr/g_get/g_set/g_exec）已整体移除：
      * ITEMS[].proc 全为 0，没有任何功能再走原生 proc，借壳成了纯负担。 */
 
-    g_layer_id = gen_id("A7C_MSFN");
+    g_layer_id = gen_id("A7C_MSFP");
     if (get_layer) {
         void *ex = get_layer((void *)g_system, &g_layer_id);
         if (ex) { Ws("同名层已存在，放弃\n"); return; }
@@ -1488,6 +1497,8 @@ static void build_ui(void)
     g_val[8] = make_label("--------------", 290.0f, 372.0f, 116.0f, 40.0f);
     if (move_last) move_last((void *)g_layer);
     g_subp = make_panel(-2000.0f, 0.0f, SUB_W, 268.0f, g_subpanel_bg);
+    g_subp4 = make_panel(-2000.0f, 0.0f, SUB_W, 4.0f * (float)SUB_STRIDE + 12.0f,
+                         g_subpanel_bg);
     for (i = 0; i < 5; i++) {
         g_subrow[i] = make_panel(-2000.0f, 0.0f, SUB_W, 44.0f, g_subbg);
         g_sublab[i] = make_label("--------------", -2000.0f, 0.0f, 162.0f, 40.0f);
