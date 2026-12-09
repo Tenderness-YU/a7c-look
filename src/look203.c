@@ -2616,11 +2616,11 @@ static int file_exists(const char *p)
  * msg[0]=键码, msg[2]=1 按下 / 0 抬起。
  * 键码：UP 0x0003, DOWN 0x0030, ENTER 0x01ac。 */
 #define FN_QID      0x7a0020u
-#define KEY_UP      0x0003u
-#define KEY_DOWN    0x0030u
-#define KEY_RIGHT   0x01adu       /* 试：0x1AB=MENU / 0x1AC=ENTER 之后的两位 */
-#define KEY_LEFT    0x01aeu
-#define KEY_ENTER   0x01acu
+#define KEY_UP      0x0003u   /* KEY_TACT_UP   */
+#define KEY_DOWN    0x0030u   /* KEY_TACT_DOWN */
+#define KEY_RIGHT   0x01afu   /* KEY_TACT_RIGHT 实测右移 */
+#define KEY_LEFT    0x0015u   /* KEY_TACT_LEFT  */
+#define KEY_ENTER   0x01acu   /* KEY_TACT_ENTER */
 
 /* 实测布局：6 列 x 2 行（与上游 ZV-E10 同构，640 宽屏）
  * 你的点击 (65,345)->第1项, (601,351)->第6项, (37,402)->第7项 全部吻合 */
@@ -2645,14 +2645,14 @@ static int fn_key(unsigned int code)
     *((volatile unsigned int *)m + 2) = 1u;          /* 按下 */
     *((volatile unsigned int *)m + 3) = 0u;
     g_osal_send(FN_QID, m, 16);
-    for (i = 0; i < 40000; i++) { }                  /* 让固件把按下事件吃掉 */
+    for (i = 0; i < 160000; i++) { }                 /* 让固件把按下事件吃掉 */
     if (g_osal_alloc(FN_QID, &m, 16, 100) != 0 || !m) return -1;
     *(volatile unsigned int *)m = code;
     *((volatile unsigned int *)m + 1) = 0u;
     *((volatile unsigned int *)m + 2) = 0u;          /* 抬起 */
     *((volatile unsigned int *)m + 3) = 0u;
     g_osal_send(FN_QID, m, 16);
-    for (i = 0; i < 20000; i++) { }
+    for (i = 0; i < 80000; i++) { }
     return 0;
 }
 
@@ -2660,50 +2660,29 @@ static int fn_key(unsigned int code)
 static void fn_tap(int x, int y)
 {
     int col, row, idx, i;
+    int cur, tr;
     if (x < 0 || y < 0) return;
-    if (y < FN_TOP_Y) {
-        /* 键码探测区：点上方取景区，按 x 分段各发一次不同候选键 */
-        unsigned code;
-        /* 横坐标分 8 段 → 依次发 0x0001..0x0008（0x0003=UP, 0x0004=DOWN 已确认） */
-        if (x < 80)       code = 0x0001u;
-        else if (x < 160) code = 0x0002u;
-        else if (x < 240) code = 0x0003u;
-        else if (x < 320) code = 0x0004u;
-        else if (x < 400) code = 0x0005u;
-        else if (x < 480) code = 0x0006u;
-        else if (x < 560) code = 0x0007u;
-        else              code = 0x0008u;
-        klog("FNPROBE", (int)code);
-        fn_key(code);
-        return;
-    }
-    else {
-        if (x < 110) col = 0;
-        else if (x < 215) col = 1;
-        else if (x < 320) col = 2;
-        else if (x < 425) col = 3;
-        else if (x < 530) col = 4;
-        else col = 5;
-        row = (y >= FN_ROW_Y) ? 1 : 0;
-        idx = row * FN_COLS + col;
-        if (idx < 0) idx = 0;
-        if (idx > 11) idx = 11;
-    }
-    klog("FNX", x);
-    klog("FNY", y);
+    if (y < FN_TOP_Y) return;
+    if (x < 110) col = 0;
+    else if (x < 215) col = 1;
+    else if (x < 320) col = 2;
+    else if (x < 425) col = 3;
+    else if (x < 530) col = 4;
+    else col = 5;
+    row = (y >= FN_ROW_Y) ? 1 : 0;
+    idx = row * FN_COLS + col;
+    if (idx < 0) idx = 0;
+    if (idx > 11) idx = 11;
     klog("FNTAP", idx);
-    if (idx < 0) return;                     /* 取景区：不处理 */
-    {
-        int cur = g_fn_cur;
-        int diff, fwd, steps;
-        if (cur < 0 || cur > 11) cur = 0;
-        diff = (idx - cur + 12) % 12;
-        fwd = (diff <= 6);                   /* 往前少于往后就走往前 */
-        steps = fwd ? diff : (12 - diff);
-        (void)steps; (void)fwd;   /* 探测阶段：先不移动 */
-        fn_key(KEY_ENTER);
-        g_fn_cur = idx;
-    }
+    /* 12 格是环形：RIGHT/LEFT 逐格走（跨行绕回），选较近的方向 */
+    cur = g_fn_cur;
+    if (cur < 0 || cur > 11) cur = 0;
+    tr = (idx - cur + 12) % 12;
+    klog("FNMOVE", (unsigned)(tr + 100 * cur));
+    if (tr <= 6) { for (i = 0; i < tr; i++) fn_key(KEY_RIGHT); }
+    else { for (i = 0; i < 12 - tr; i++) fn_key(KEY_LEFT); }
+    fn_key(KEY_ENTER);
+    g_fn_cur = idx;
 }
 
 static void show(int active)
@@ -3509,10 +3488,8 @@ static void tick(void *self)
     if (g_fn_stat) {
         int fo = g_fn_stat() ? 1 : 0;
         if (fo && !g_fn_was_open) {
-            unsigned hlo = 0, hhi = 0;
-            g_fn_cur = 0;
+            /* 相机自己记住上次选中位置，我们跟着记，不再归零 */
             g_fn_dstage = 0;
-            if (maps_heap(&hlo, &hhi)) { fn_snap_take(hlo, hhi); g_fn_dstage = 1; g_fn_dt0 = (unsigned)now_ms(); }
         }
         /* 全自动差分：Fn 打开后 4 秒，若仍开着就再读一遍 heap 与快照比较 */
         if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
