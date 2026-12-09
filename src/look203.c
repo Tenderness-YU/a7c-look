@@ -2026,6 +2026,11 @@ static void hamb_layout(int on)
 typedef int (*menu_stat_fn)(void);
 static menu_stat_fn g_menu_stat, g_pb_stat, g_sp_stat;
 static menu_stat_fn g_rec_stat;      /* CmnRecUtil::getMovRecSts() 录制状态枚举 */
+static menu_stat_fn g_fn_stat;       /* getFnMenuExistenceStatus() Fn 菜单是否打开 */
+typedef int (*osal_alloc_fn)(unsigned int qid, void **msg, int size, int tmo);
+typedef int (*osal_send_fn)(unsigned int qid, void *msg, int size);
+static osal_alloc_fn g_osal_alloc;
+static osal_send_fn  g_osal_send;
 static menu_stat_fn g_run_stat;      /* CmnForUseMultipleViewStatus::getMovieRunningStatus() */
 static menu_stat_fn g_dir_stat;      /* CmnForUseMultipleViewStatus::getDirectRecStatus() */
 static menu_stat_fn g_mode_stat;     /* CmnForUseMultipleViewStatus::getMovieModeStatus() */
@@ -2045,6 +2050,13 @@ static void resolve_vu(void)
     if (!g_rec_stat)
         g_rec_stat = (menu_stat_fn)g_dlsym((void *)0,
             "_ZN10CmnRecUtil12getMovRecStsEv");
+    if (!g_fn_stat)
+        g_fn_stat = (menu_stat_fn)g_dlsym((void *)0,
+            "_ZN27CmnForUseMultipleViewStatus24getFnMenuExistenceStatusEv");
+    if (!g_osal_alloc)
+        g_osal_alloc = (osal_alloc_fn)g_dlsym((void *)0, "osal_valloc_msg_wait");
+    if (!g_osal_send)
+        g_osal_send = (osal_send_fn)g_dlsym((void *)0, "osal_snd_msg");
     if (!g_run_stat)
         g_run_stat = (menu_stat_fn)g_dlsym((void *)0,
             "_ZN27CmnForUseMultipleViewStatus21getMovieRunningStatusEv");
@@ -2455,10 +2467,247 @@ static int in_live_view(void)
     return (m | p | sp) == 0;
 }
 
+/* 找 [heap] 范围（只读 /proc/self/maps） */
+static int maps_heap(unsigned *lo, unsigned *hi)
+{
+    static char mb[8192];
+    long fd, have = 0, i;
+    int got = 0;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/proc/self/maps", 0u, 0u);
+    if (fd < 0) return 0;
+    have = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)mb, (uint32_t)(sizeof mb - 1));
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (have <= 0) return 0;
+    mb[have] = 0;
+    for (i = 0; i + 7 < have; i++) {
+        if (mb[i] != '[' ) continue;
+        if (!(mb[i+1]=='h' && mb[i+2]=='e' && mb[i+3]=='a' && mb[i+4]=='p' && mb[i+5]==']')) continue;
+        {
+            long k = i; unsigned a = 0, b = 0; int dash = 0;
+            while (k > 0 && mb[k-1] != '\n') k--;
+            for (; k < i; k++) {
+                int c = mb[k];
+                if (c == '-') { dash = 1; continue; }
+                if (c >= '0' && c <= '9') { unsigned *t = dash ? &b : &a; *t = *t * 16u + (unsigned)(c - '0'); }
+                else if (c >= 'a' && c <= 'f') { unsigned *t = dash ? &b : &a; *t = *t * 16u + (unsigned)(c - 'a' + 10); }
+                else break;
+            }
+            if (a && b > a) { *lo = a; *hi = b; got = 1; }
+        }
+        break;
+    }
+    return got;
+}
+
+/* 按名字找模块装载基址（如 "viewUnified4.so"） */
+static unsigned mod_base(const char *name, int nlen)
+{
+    static char mb[8192];
+    long fd, have, i;
+    unsigned found = 0;
+    fd = sys3(SYS_open, (uint32_t)(uintptr_t)"/proc/self/maps", 0u, 0u);
+    if (fd < 0) return 0;
+    have = sys3(SYS_read, (uint32_t)fd, (uint32_t)(uintptr_t)mb, (uint32_t)(sizeof mb - 1));
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    if (have <= 0) return 0;
+    mb[have] = 0;
+    for (i = 0; i + nlen < have; i++) {
+        int k2, ok = 1;
+        for (k2 = 0; k2 < nlen; k2++) if (mb[i + k2] != name[k2]) { ok = 0; break; }
+        if (!ok) continue;
+        {
+            long k = i; unsigned a = 0;
+            while (k > 0 && mb[k-1] != '\n') k--;
+            for (; k < i; k++) {
+                int c = mb[k];
+                if (c >= '0' && c <= '9') a = a * 16u + (unsigned)(c - '0');
+                else if (c >= 'a' && c <= 'f') a = a * 16u + (unsigned)(c - 'a' + 10);
+                else break;
+            }
+            found = a;
+        }
+        break;
+    }
+    return found;
+}
+
+/* 一次性探针：Fn 打开时找 Fn 视图候选（+0x17C<=11 且 +0x398==1） */
+static void fn_view_probe(void)
+{
+    static int done;
+    unsigned lo = 0, hi = 0, p, start;
+    int found = 0;
+    if (done) return;
+    if (!maps_heap(&lo, &hi)) { klog("FNHEAP", 0); return; }
+    done = 1;
+    klog("FNV4", mod_base("viewUnified4.so", 15));
+    klog("FNHL", lo);
+    klog("FNHH", hi);
+    if (hi < lo + 0x1000u) return;
+    start = (hi - 0x400u) & ~3u;
+    if (start > lo + 0x400000u) start = lo + 0x400000u;   /* 最多扫 4MB */
+    for (p = start; p > lo + 4u && found < 6; p -= 4u) {
+        unsigned v = *(volatile unsigned *)p;
+        if (v > 11u) continue;
+        if (*(volatile unsigned *)(p + 0x398u) != 1u) continue;
+        klog("FNV", p);
+        klog("FNVC", v);
+        klog("FNVP", *(volatile unsigned *)p);
+        found++;
+    }
+    klog("FNN", (unsigned)found);
+}
+
+/* ---- Fn 选中项差分探针 ----
+ * Fn 打开时把 heap 前 4MB 存进 .bss 快照；之后若出现 /tmp/jiritsu/fn_diff，
+ * 就再读一遍 heap 与快照逐字比较，把变化过的地址记进日志（最多 8 处）。
+ * 用法：打开 Fn（拍 A）→ 按一次方向键 → 我写触发文件（拍 B + diff）。 */
+#define FN_SNAP_MAX (4u * 1024u * 1024u)
+static unsigned char g_fn_snap[FN_SNAP_MAX];
+static unsigned g_fn_snap_lo;
+static unsigned g_fn_snap_len;
+static int g_fn_snap_ok;
+
+static void fn_snap_take(unsigned lo, unsigned hi)
+{
+    unsigned n = hi - lo;
+    unsigned i;
+    if (n > FN_SNAP_MAX) n = FN_SNAP_MAX;
+    g_fn_snap_lo = lo;
+    g_fn_snap_len = n;
+    for (i = 0; i < n; i++) g_fn_snap[i] = *(volatile unsigned char *)(lo + i);
+    g_fn_snap_ok = 1;
+    klog("FNSA", lo);
+    klog("FNSN", n);
+}
+
+static void fn_diff_run(void)
+{
+    unsigned lo = 0, hi = 0, i;
+    int shown = 0;
+    if (!g_fn_snap_ok) return;
+    if (!maps_heap(&lo, &hi)) return;
+    if (lo != g_fn_snap_lo) { klog("FNDR", lo); return; }
+    for (i = 0; i < g_fn_snap_len && shown < 8; i += 4) {
+        unsigned now = *(volatile unsigned *)(lo + i);
+        unsigned old;
+        if (i + 4 > g_fn_snap_len) break;
+        old = (unsigned)g_fn_snap[i] | ((unsigned)g_fn_snap[i+1] << 8) |
+              ((unsigned)g_fn_snap[i+2] << 16) | ((unsigned)g_fn_snap[i+3] << 24);
+        if (now == old) continue;
+        klog("FNDA", lo + i);
+        klog("FNDO", old);
+        klog("FNDN", now);
+        shown++;
+    }
+    klog("FNDC", (unsigned)shown);
+}
+
+static int file_exists(const char *p)
+{
+    long fd = sys3(SYS_open, (uint32_t)(uintptr_t)p, 0u, 0u);
+    if (fd < 0) return 0;
+    sys3(SYS_close, (uint32_t)fd, 0u, 0u);
+    return 1;
+}
+
+/* ---- Fn 菜单触控（方案 A：固定几何，一级菜单快速点选） ----
+ * 注入方式与原生菜单触控载荷一致：OSAL 输入队列 qid 0x7a0020，
+ * msg[0]=键码, msg[2]=1 按下 / 0 抬起。
+ * 键码：UP 0x0003, DOWN 0x0030, ENTER 0x01ac。 */
+#define FN_QID      0x7a0020u
+#define KEY_UP      0x0003u
+#define KEY_DOWN    0x0030u
+#define KEY_RIGHT   0x01adu       /* 试：0x1AB=MENU / 0x1AC=ENTER 之后的两位 */
+#define KEY_LEFT    0x01aeu
+#define KEY_ENTER   0x01acu
+
+/* 实测布局：6 列 x 2 行（与上游 ZV-E10 同构，640 宽屏）
+ * 你的点击 (65,345)->第1项, (601,351)->第6项, (37,402)->第7项 全部吻合 */
+#define FN_COLS     6
+#define FN_ROWS     2
+#define FN_TOP_Y    260     /* 小于此 y = 上方取景区（点它=取消 Fn） */
+#define FN_ROW_Y    370     /* 第二行分界 */
+
+static int g_fn_cur;          /* 自己记的当前选中项（0..11） */
+static int g_fn_was_open;     /* 上一拍 Fn 是否打开，用于检测「刚打开」 */
+static int g_fn_dstage;       /* 差分阶段：0 空闲 / 1 已拍快照等待 / 2 已完成 */
+static unsigned g_fn_dt0;     /* 拍快照的时刻（ms） */
+
+static int fn_key(unsigned int code)
+{
+    void *m = 0;
+    int i;
+    if (!g_osal_alloc || !g_osal_send) return -1;
+    if (g_osal_alloc(FN_QID, &m, 16, 100) != 0 || !m) return -1;
+    *(volatile unsigned int *)m = code;
+    *((volatile unsigned int *)m + 1) = 0u;
+    *((volatile unsigned int *)m + 2) = 1u;          /* 按下 */
+    *((volatile unsigned int *)m + 3) = 0u;
+    g_osal_send(FN_QID, m, 16);
+    for (i = 0; i < 40000; i++) { }                  /* 让固件把按下事件吃掉 */
+    if (g_osal_alloc(FN_QID, &m, 16, 100) != 0 || !m) return -1;
+    *(volatile unsigned int *)m = code;
+    *((volatile unsigned int *)m + 1) = 0u;
+    *((volatile unsigned int *)m + 2) = 0u;          /* 抬起 */
+    *((volatile unsigned int *)m + 3) = 0u;
+    g_osal_send(FN_QID, m, 16);
+    for (i = 0; i < 20000; i++) { }
+    return 0;
+}
+
+/* 点 Fn 格子：先把选中项顶到第一格（未知当前项也不能错），再下移到目标，最后 ENTER */
+static void fn_tap(int x, int y)
+{
+    int col, row, idx, i;
+    if (x < 0 || y < 0) return;
+    if (y < FN_TOP_Y) {
+        /* 键码探测区：点上方取景区，按 x 分段各发一次不同候选键 */
+        unsigned code;
+        /* 横坐标分 8 段 → 依次发 0x0001..0x0008（0x0003=UP, 0x0004=DOWN 已确认） */
+        if (x < 80)       code = 0x0001u;
+        else if (x < 160) code = 0x0002u;
+        else if (x < 240) code = 0x0003u;
+        else if (x < 320) code = 0x0004u;
+        else if (x < 400) code = 0x0005u;
+        else if (x < 480) code = 0x0006u;
+        else if (x < 560) code = 0x0007u;
+        else              code = 0x0008u;
+        klog("FNPROBE", (int)code);
+        fn_key(code);
+        return;
+    }
+    else {
+        if (x < 110) col = 0;
+        else if (x < 215) col = 1;
+        else if (x < 320) col = 2;
+        else if (x < 425) col = 3;
+        else if (x < 530) col = 4;
+        else col = 5;
+        row = (y >= FN_ROW_Y) ? 1 : 0;
+        idx = row * FN_COLS + col;
+        if (idx < 0) idx = 0;
+        if (idx > 11) idx = 11;
+    }
+    klog("FNX", x);
+    klog("FNY", y);
+    klog("FNTAP", idx);
+    if (idx < 0) return;                     /* 取景区：不处理 */
+    {
+        int cur = g_fn_cur;
+        int diff, fwd, steps;
+        if (cur < 0 || cur > 11) cur = 0;
+        diff = (idx - cur + 12) % 12;
+        fwd = (diff <= 6);                   /* 往前少于往后就走往前 */
+        steps = fwd ? diff : (12 - diff);
+        (void)steps; (void)fwd;   /* 探测阶段：先不移动 */
+        fn_key(KEY_ENTER);
+        g_fn_cur = idx;
+    }
+}
+
 static void show(int active)
 {
-    /* 不再每次 move_last：图层顺序在 init_ui 里定一次就够了。
-     * 反复 move_last 会让「关闭后再打开」的第二次崩溃。 */
     ui.layer_active(ui.layer, active);
 }
 
@@ -3256,6 +3505,23 @@ static void tick(void *self)
     key_probe();
     bkt_poll(now_ms());
 
+    /* Fn 刚打开 → 默认聚焦第 1 项，我们的跟踪值同步归零 */
+    if (g_fn_stat) {
+        int fo = g_fn_stat() ? 1 : 0;
+        if (fo && !g_fn_was_open) {
+            unsigned hlo = 0, hhi = 0;
+            g_fn_cur = 0;
+            g_fn_dstage = 0;
+            if (maps_heap(&hlo, &hhi)) { fn_snap_take(hlo, hhi); g_fn_dstage = 1; g_fn_dt0 = (unsigned)now_ms(); }
+        }
+        /* 全自动差分：Fn 打开后 4 秒，若仍开着就再读一遍 heap 与快照比较 */
+        if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
+            fn_diff_run();
+            g_fn_dstage = 2;
+        }
+        g_fn_was_open = fo;
+    }
+
     /* 左下角按钮：浮层或音效菜单打开时让位 */
     {
         int want = (!ui.menu.visible && !MENU_OPEN_FLAG && in_live_view());
@@ -3281,6 +3547,11 @@ static void tick(void *self)
 
     if ((uint32_t)state != ui.last_touch) {
         ui.last_touch = (uint32_t)state;
+        /* Fn 菜单打开时：点哪一格就把高亮移过去并确认（方案 A） */
+        if (0 && state == 5 && !ui.menu.visible && !MENU_OPEN_FLAG && g_fn_stat && g_fn_stat()) {
+            fn_tap(x, y);
+            return;
+        }
         /* 点左下角按钮 = 请求音效菜单（menusfx 轮询 MENU_REQ_FLAG 后打开） */
         if (!ui.menu.visible && state == 5 && !MENU_OPEN_FLAG && !MENU_REQ_FLAG &&
             x >= HAMB_X && x < HAMB_X + HAMB_W &&
