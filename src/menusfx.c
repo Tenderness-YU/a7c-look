@@ -409,15 +409,32 @@ static int mem_rd_phy(u32 addr, void *buf, u32 n)
     return 0;
 }
 
-static const unsigned char W50[20] = { 0xC1,0xEB,0x0B,0x00,0x06,0,0,0,
-                                       0x37,0x39,0,0,0x04,0,0,0, 0x8F,0xD0,0x03,0x00 };
-static const unsigned char W100[20]= { 0x68,0x20,0x17,0x00,0x07,0,0,0,
-                                       0xAE,0x2F,0,0,0x05,0,0,0, 0x74,0x19,0x03,0x00 };
-static const unsigned char W150[20]= { 0x9C,0xB0,0x22,0x00,0x07,0,0,0,
-                                       0x85,0x47,0,0,0x05,0,0,0, 0x2E,0xA6,0x04,0x00 };
+static const unsigned char W50[20] = { 0xC1,0xEB,0x0B,0x00,0x06,0x00,0x00,0x00,0x37,0x39,0x00,0x00,0x04,0x00,0x00,0x00,0x8F,0xD0,0x03,0x00 };
+static const unsigned char W100[20] = { 0x68,0x20,0x17,0x00,0x07,0x00,0x00,0x00,0xAE,0x2F,0x00,0x00,0x05,0x00,0x00,0x00,0x74,0x19,0x03,0x00 };
+static const unsigned char W150[20] = { 0x9C,0xB0,0x22,0x00,0x07,0x00,0x00,0x00,0x85,0x47,0x00,0x00,0x05,0x00,0x00,0x00,0x2E,0xA6,0x04,0x00 };
+static const unsigned char S_AIC1[6] = { 0x04,0x22,0x12,0x92,0x03,0x32 };
+static const unsigned char P_AIC1[6] = { 0x06,0x22,0x12,0x92,0x01,0x32 };
+static const unsigned char S_AIC2[6] = { 0x04,0x22,0x24,0x92,0x03,0x32 };
+static const unsigned char P_AIC2[6] = { 0x06,0x22,0x24,0x92,0x01,0x32 };
+static const unsigned char S_APL0[8] = { 0x01,0x3B,0x04,0x2B,0x1A,0xD8,0xE5,0x4B };
+static const unsigned char P_APL0[8] = { 0x00,0x2B,0x1B,0xD0,0x01,0x23,0x17,0xE0 };
+static const unsigned char S_IMOLA[26] = { 0x84,0xF8,0x20,0x60,0x84,0xF8,0x21,0x60,0xE3,0x61,0x02,0x23,0x84,0xF8,0x22,0x60,0x84,0xF8,0x23,0x30,0xD5,0xF8,0xB0,0x77,0x00,0x2F };
+static const unsigned char P_IMOLA[26] = { 0x26,0x62,0xD5,0xF8,0xB0,0x77,0x00,0x2F,0x08,0xBF,0x5B,0x00,0xE3,0x61,0x02,0x23,0x84,0xF8,0x23,0x30,0x00,0x2F,0x00,0xBF,0x00,0xBF };
+static const unsigned char S_MP4[42] = { 0xB9,0xF8,0x04,0x30,0xA0,0xF8,0xEA,0x36,0x07,0xF0,0x08,0xF9,0xB9,0xF8,0x08,0x90,0xA0,0xF8,0xEC,0x96,0x07,0xF0,0x02,0xF9,0x00,0x23,0x80,0xF8,0xE8,0x36,0x07,0xF0,0xFD,0xF8,0xB0,0xF8,0xEA,0x86,0x07,0xF0,0xF9,0xF8 };
+static const unsigned char P_MP4[42] = { 0xB9,0xF8,0x04,0x30,0xB9,0xF8,0x08,0x90,0xB3,0xF5,0x70,0x6F,0x04,0xBF,0x40,0xF2,0x80,0x73,0x40,0xF2,0x38,0x49,0xA0,0xF8,0xEA,0x36,0xA0,0xF8,0xEC,0x96,0x98,0x46,0x00,0x23,0x80,0xF8,0xE8,0x36,0x00,0xBF,0x00,0xBF };
+static const unsigned char S_CFG0_PROF[6] = { 0x64,0x33,0x01,0x00,0x05,0x07 };
+static const unsigned char P_CFG0_PROF[6] = { 0x7A,0x33,0x02,0x01,0x04,0x06 };
 
-#define HIRES_4K_PA   0x03EA59E0u      /* 4K row0 +0x38  （帧内数百字节，实际 20 字节） */
-static const u32 HIRES_HD_PA[3] = { 0x03EA5E90u, 0x03EA5EF4u, 0x03EA5F58u };
+#define PA_AIC1      0x03971D16u
+#define PA_AIC2      0x03971E30u
+#define PA_APL0      0x0393C3AAu
+#define PA_IMOLA     0x03A11488u
+#define PA_MP4       0x0395F700u
+#define PA_PROF4K    0x03EA59CDu
+#define PA_RATE4K    0x03EA59E0u
+static const unsigned char S_HD_PROF[6] = { 0x64,0x29,0x01,0x00,0x05,0x07 };
+static const u32 PA_PROFHD[3] = { 0x03EA5E90u, 0x03EA5EF4u, 0x03EA5F58u };
+static const u32 PA_RATEHD[3] = { 0x03EA5E7Du, 0x03EA5EE1u, 0x03EA5F45u };
 
 static int bytes_eq(const unsigned char *a, const unsigned char *b, u32 n)
 {
@@ -426,37 +443,63 @@ static int bytes_eq(const unsigned char *a, const unsigned char *b, u32 n)
     return 1;
 }
 
-/* 1 = 超采已开，0 = 原厂，-1 = 读不到 */
-static int hires_state(void)
+/* 读 6 字节档位判断某个超采是否开着：1 开 / 0 关 / -1 读不到 */
+static int prof_state(u32 pa, const unsigned char *s0)
+{
+    unsigned char b[6];
+    if (mem_rd_phy(pa, b, 6) != 0) return -1;
+    if (bytes_eq(b, P_CFG0_PROF, 6)) return 1;
+    if (bytes_eq(b, s0, 6)) return 0;
+    return -1;
+}
+
+/* 统一落盘：共享管线（AIC/APL0/IMOLA）按「任一个开」决定，
+ * 4K 与 1080 各自的档位、码率分开；MP4 钳位只在 1080 超采时用。 */
+/* 码率状态：20 字节判断 150M / 100M */
+static int rate_state(u32 pa)
 {
     unsigned char b[20];
-    if (mem_rd_phy(HIRES_4K_PA, b, 20) != 0) return -1;
+    if (mem_rd_phy(pa, b, 20) != 0) return -1;
     if (bytes_eq(b, W150, 20)) return 1;
     if (bytes_eq(b, W100, 20)) return 0;
     return -1;
 }
 
-static int hires_apply(int on)
+static int apply_all(int on4k, int onhd)
 {
-    int i;
-    for (i = 0; i < 3; i++)
-        if (mem_wr_phy(HIRES_HD_PA[i], on ? W100 : W50, 20) != 0) return -1;
-    if (mem_wr_phy(HIRES_4K_PA, on ? W150 : W100, 20) != 0) return -1;
-    return 0;
+    int rc = 0;
+    /* 4:2:2 管线只服务 1080 超采：实测它会强制把输出降到 1080p，
+     * 所以 4K 超采不碰管线，只提码率（保持 8bit 4:2:0，相机可播）。 */
+    rc |= mem_wr_phy(PA_AIC1, onhd ? P_AIC1 : S_AIC1, 6);
+    rc |= mem_wr_phy(PA_AIC2, onhd ? P_AIC2 : S_AIC2, 6);
+    rc |= mem_wr_phy(PA_APL0, onhd ? P_APL0 : S_APL0, 8);
+    rc |= mem_wr_phy(PA_IMOLA, onhd ? P_IMOLA : S_IMOLA, 26);
+    rc |= mem_wr_phy(PA_MP4, onhd ? P_MP4 : S_MP4, 42);
+    /* 档位：1080 超采时要改成 10bit 4:2:2；4K 超采保持原厂 4:2:0 */
+    rc |= mem_wr_phy(PA_PROF4K, onhd ? P_CFG0_PROF : S_CFG0_PROF, 6);
+    rc |= mem_wr_phy(PA_RATE4K, on4k ? W150 : W100, 20);
+    /* 1080 超采：只动档位，让管线输出 10bit 4:2:2（实测 149M）
+     * HD 行不碰 —— 实测改了也无效，且会引起写入错位。 */
+    return rc;
 }
 
-static void hires_toggle(void)
+static void k4_toggle(void)
 {
-    int st = hires_state();
-    int nx = (st == 1) ? 0 : 1;        /* 读不到也按「开」处理 */
-    if (hires_apply(nx) == 0) {
-        Ws("hires -> "); Wdec((u32)nx); NL();
-    } else {
-        Ws("hires fail\n");
-    }
+    int on4k = (rate_state(PA_RATE4K) == 1) ? 0 : 1;
+    int onhd = (prof_state(PA_PROF4K, S_CFG0_PROF) == 1) ? 1 : 0;
+    int rc = apply_all(on4k, onhd);
+    Ws(rc == 0 ? "k4 ok\n" : "k4 fail\n");
     page_render();
 }
 
+static void hd_toggle(void)
+{
+    int on4k = (rate_state(PA_RATE4K) == 1) ? 1 : 0;
+    int onhd = (prof_state(PA_PROF4K, S_CFG0_PROF) == 1) ? 0 : 1;
+    int rc = apply_all(on4k, onhd);
+    Ws(rc == 0 ? "hd ok\n" : "hd fail\n");
+    page_render();
+}
 static u32 build_vol_buf(void)
 {
     u32 i, n = g_adf_len;
@@ -1100,10 +1143,14 @@ static void page_render(void)
     } else {
         tile_text(0, "扫描音效", ">");
         {
-            int hs = hires_state();
-            tile_text(1, "超采", (hs == 1) ? "开" : ((hs == 0) ? "关" : "?"));
+            int hs = rate_state(PA_RATE4K);
+            tile_text(1, "4K超采", (hs == 1) ? "开" : ((hs == 0) ? "关" : "?"));
         }
-        for (i = 2; i < 6; i++) tile_text(i, "", "");
+        {
+            int s4 = prof_state(PA_PROF4K, S_CFG0_PROF);
+            tile_text(2, "1080超采", (s4 == 1) ? "开" : ((s4 == 0) ? "关" : "?"));
+        }
+        for (i = 3; i < 6; i++) tile_text(i, "", "");
     }
     tile_text(6, "上一页", "");
     tile_text(7, "下一页", "");
@@ -1474,7 +1521,8 @@ static void on_touch(int x, int y)
             else if (i == 5) { g_theme = (g_theme + 1) % 3; apply_theme(); save_cfg(); return; }
         } else {
             if (i == 0) do_set(ROW_SCAN, 0);
-            else if (i == 1) { hires_toggle(); return; }
+            else if (i == 1) { k4_toggle(); return; }
+            else if (i == 2) { hd_toggle(); return; }
         }
         page_render();
     }

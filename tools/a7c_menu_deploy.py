@@ -72,8 +72,8 @@ def main():
         return 2
     blob = open(a.so, 'rb').read()
     print('[载荷] %s  %d B' % (os.path.basename(a.so), len(blob)))
-    if len(blob) > 32767:
-        print('! 超过 jiritsu 单次写入上限 32767')
+    if len(blob) > 65536:   # 实测 write_file 单次可传 57KB（浮层即如此），32767 是旧假设
+        print('! 超过 65536，拒绝上传')
         return 2
     adf = b''
     if os.path.exists(LONGADF):
