@@ -34,7 +34,7 @@ FILES = [
     ("core.bin",               "/tmp_bt/mlv2/core.bin", False),
     ("MenuA7C2_zt.mod",        "/tmp_bt/mods/MenuA7C2.mod", False),
     ("MenuTouchFull_zh.mod",   "/tmp_bt/mods/MenuTouchFull.mod", False),
-    ("LookPicker_sd.mod",      "/tmp_bt/mods/LookPicker.mod", False),
+    ("LookPicker_sd5.mod",     "/tmp_bt/mods/LookPicker.mod", False),
     ("zvc_ctl.elf",            "/tmp_bt/zvc_ctl", True),
     ("../../a7c-port/work/a7c_fw200/zvc_fl4_a7c203_fixed.ko", "/tmp_bt/zvc_fl4.ko", False),
     ("mods/hires/Hires.mod",   "/tmp_bt/mods/Hires.mod", False),
