@@ -2558,6 +2558,52 @@ static void fn_view_probe(void)
     klog("FNN", (unsigned)found);
 }
 
+/* ---- Fn 视图定位（照 tinthien7918/sony-a7c-lut-and-menu 的 FW 2.03 偏移） ----
+ * pViewManager = [libObj + 0x148D34C]
+ * getWidget    = libObj + 0x139719
+ * 当前槽位     = [Fn视图 + 0x17C]                                        */
+#define FN_VM_SLOT_OFF   0x148D34Cu
+#define FN_GETWGT_OFF    0x00139719u
+#define FN_BELT_ID       0xE22901F2u
+
+typedef unsigned (*vw_getwgt_fn)(unsigned, unsigned);
+
+static unsigned fn_view_find(unsigned *out_belt)
+{
+    unsigned lib = libobj_base();
+    unsigned vm, cnt, entries, i;
+    vw_getwgt_fn gw;
+    if (!lib) return 0;
+    vm = *(volatile unsigned *)(lib + FN_VM_SLOT_OFF);
+    if (vm < 0x1000u) return 0;
+    cnt = *(volatile unsigned *)vm;
+    entries = *(volatile unsigned *)(vm + 0x20u);
+    if (!entries || cnt == 0u || cnt > 128u) return 0;
+    gw = (vw_getwgt_fn)(lib + FN_GETWGT_OFF);
+    for (i = cnt; i > 0; i--) {
+        unsigned ent = entries + (i - 1u) * 16u;
+        unsigned vwrap = *(volatile unsigned *)(ent + 4u);
+        unsigned cand[2];
+        int c;
+        if (!vwrap) continue;
+        cand[0] = vwrap;
+        cand[1] = *(volatile unsigned *)(vwrap + 0x18u);
+        for (c = 0; c < 2; c++) {
+            unsigned v = cand[c];
+            unsigned w, b;
+            if (!v) continue;
+            w = gw(v, FN_BELT_ID);
+            if (!w) continue;
+            b = w;
+            if (b && *(volatile unsigned *)(v + 0x178u) == b) {
+                if (out_belt) *out_belt = b;
+                return v;
+            }
+        }
+    }
+    return 0;
+}
+
 /* ---- Fn 选中项差分探针 ----
  * Fn 打开时把 heap 前 4MB 存进 .bss 快照；之后若出现 /tmp/jiritsu/fn_diff，
  * 就再读一遍 heap 与快照逐字比较，把变化过的地址记进日志（最多 8 处）。
@@ -2657,10 +2703,52 @@ static int fn_key(unsigned int code)
 }
 
 /* 点 Fn 格子：先把选中项顶到第一格（未知当前项也不能错），再下移到目标，最后 ENTER */
+/* A7C Fn 槽位跳转（照 menu_touch_full.c 的 ViewFnMenu 键转义）
+ * d: 0=RIGHT(+1 mod12) 1=LEFT(-1 mod12) 2=DOWN(<=5:+6, 6..10:-5, 11:0) 3=UP(>5:-6, 1..5:+5, 0:11) */
+static unsigned fn_next_slot_u(unsigned s, int d)
+{
+    if (d == 0) return (s == 11u) ? 0u : s + 1u;
+    if (d == 1) return (s == 0u) ? 11u : s - 1u;
+    if (d == 2) return (s <= 5u) ? s + 6u : ((s <= 10u) ? s - 5u : 0u);
+    return (s > 5u) ? s - 6u : ((s >= 1u) ? s + 5u : 11u);
+}
+
+/* BFS 最短路径，返回步数并写路径方向 */
+static unsigned fn_path_find(unsigned src, unsigned dst, unsigned char *dirs)
+{
+    unsigned char prev[12], pdir[12], queue[12];
+    unsigned qh = 0, qt = 0, k, u, d, len = 0, cur;
+    for (k = 0; k < 12u; k++) { prev[k] = 0xFFu; pdir[k] = 0u; }
+    prev[src] = (unsigned char)src;
+    queue[qt++] = (unsigned char)src;
+    while (qh < qt) {
+        u = queue[qh++];
+        if (u == dst) break;
+        for (d = 0; d < 4u; d++) {
+            unsigned v = fn_next_slot_u(u, (int)d);
+            if (v < 12u && prev[v] == 0xFFu) {
+                prev[v] = (unsigned char)u;
+                pdir[v] = (unsigned char)d;
+                queue[qt++] = (unsigned char)v;
+            }
+        }
+    }
+    if (prev[dst] == 0xFFu) return 0u;
+    cur = dst;
+    while (cur != src && len < 12u) { dirs[len++] = pdir[cur]; cur = prev[cur]; }
+    /* dirs 里是逆序，翻正 */
+    for (k = 0; k < len / 2u; k++) {
+        unsigned char t = dirs[k]; dirs[k] = dirs[len - 1u - k]; dirs[len - 1u - k] = t;
+    }
+    return len;
+}
+
 static void fn_tap(int x, int y)
 {
     int col, row, idx, i;
-    int cur, tr;
+    unsigned belt = 0, v, cur = 0, steps;
+    unsigned char dirs[12];
+    static const unsigned dir_key[4] = { 0x01AFu, 0x0015u, 0x0030u, 0x0003u };
     if (x < 0 || y < 0) return;
     if (y < FN_TOP_Y) return;
     if (x < 110) col = 0;
@@ -2673,14 +2761,15 @@ static void fn_tap(int x, int y)
     idx = row * FN_COLS + col;
     if (idx < 0) idx = 0;
     if (idx > 11) idx = 11;
-    klog("FNTAP", idx);
-    /* 12 格是环形：RIGHT/LEFT 逐格走（跨行绕回），选较近的方向 */
-    cur = g_fn_cur;
-    if (cur < 0 || cur > 11) cur = 0;
-    tr = (idx - cur + 12) % 12;
-    klog("FNMOVE", (unsigned)(tr + 100 * cur));
-    if (tr <= 6) { for (i = 0; i < tr; i++) fn_key(KEY_RIGHT); }
-    else { for (i = 0; i < 12 - tr; i++) fn_key(KEY_LEFT); }
+    v = fn_view_find(&belt);
+    if (!v) { klog("FNNOVIEW", 0); return; }      /* 找不到视图：不动 */
+    cur = *(volatile unsigned *)(v + 0x17Cu);
+    if (cur > 11u) cur = 0u;
+    klog("FNTAP", (unsigned)idx);
+    klog("FNCUR", cur);
+    steps = fn_path_find(cur, (unsigned)idx, dirs);
+    klog("FNSTEP", steps);
+    for (i = 0; i < (int)steps; i++) fn_key(dir_key[dirs[i] & 3u]);
     fn_key(KEY_ENTER);
     g_fn_cur = idx;
 }
@@ -3491,7 +3580,15 @@ static void tick(void *self)
             unsigned hlo = 0, hhi = 0;
             g_fn_dstage = 0;
             (void)hlo; (void)hhi;
-            g_fn_dstage = 0;        /* 探针关闭：Fn 视图不在 heap，见文档 §六 */
+            g_fn_dstage = 0;
+            {
+                unsigned belt = 0;
+                unsigned v = fn_view_find(&belt);
+                unsigned slot = 0;
+                klog("FNVIEW", v);
+                klog("FNBELT", belt);
+                if (v) { slot = *(volatile unsigned *)(v + 0x17Cu); klog("FNSLOT", slot); }
+            }
         }
         if (g_fn_dstage == 1 && fo && (unsigned)now_ms() - g_fn_dt0 > 4000u) {
             fn_diff_run();
@@ -3527,7 +3624,7 @@ static void tick(void *self)
     if ((uint32_t)state != ui.last_touch) {
         ui.last_touch = (uint32_t)state;
         /* Fn 菜单打开时：点哪一格就把高亮移过去并确认（方案 A） */
-        if (0 && state == 5 && !ui.menu.visible && !MENU_OPEN_FLAG && g_fn_stat && g_fn_stat()) {
+        if (state == 5 && !ui.menu.visible && !MENU_OPEN_FLAG && g_fn_stat && g_fn_stat()) {
             fn_tap(x, y);
             return;
         }
