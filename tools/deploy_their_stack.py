@@ -34,9 +34,9 @@ FILES = [
     ("core.bin",               "/tmp_bt/mlv2/core.bin", False),
     ("MenuA7C2_zt.mod",        "/tmp_bt/mods/MenuA7C2.mod", False),
     ("MenuTouchFull_zh.mod",   "/tmp_bt/mods/MenuTouchFull.mod", False),
-    ("LookPicker_zh.mod",      "/tmp_bt/mods/LookPicker.mod", False),
+    ("LookPicker_ours2.mod",   "/tmp_bt/mods/LookPicker.mod", False),
     ("zvc_ctl.elf",            "/tmp_bt/zvc_ctl", True),
-    ("zvc_fl4_fw203.ko",       "/tmp_bt/zvc_fl4.ko", False),
+    ("../../a7c-port/work/a7c_fw200/zvc_fl4_a7c203_fixed.ko", "/tmp_bt/zvc_fl4.ko", False),
     ("mods/hires/Hires.mod",   "/tmp_bt/mods/Hires.mod", False),
     ("mods/hires/HiresHD.mod", "/tmp_bt/mods/HiresHD.mod", False),
 ]
@@ -68,8 +68,12 @@ def stage_files(cam, j):
     rc, o = cam.sh("mkdir -p /tmp_bt/mlv2 /tmp_bt/mods", timeout=30)
     print("  ->", (o or "").strip()[:120])
     for local, dest, need_x in FILES:
-        src = os.path.join(os.path.dirname(HERE), local) if local.startswith("mods/hires/") \
-            else os.path.join(PAY, local)
+        if local.startswith("mods/hires/"):
+            src = os.path.join(os.path.dirname(HERE), local)
+        elif local.startswith("../"):
+            src = os.path.normpath(os.path.join(HERE, local))
+        else:
+            src = os.path.join(PAY, local)
         data = open(src, "rb").read()
         tmp = TMP + "/_up_" + local
         st, _ = j.write_file(tmp, data)
