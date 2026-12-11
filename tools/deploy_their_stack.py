@@ -107,10 +107,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mod", default="en", choices=["en", "zh"],
                     help="MenuA7C2 用英文原版(en)还是中文版(zh)")
+    ap.add_argument("--menu-file", default="",
+                    help="直接指定 work/a7c203_payload 下的菜单产物名，例如 MenuA7C2_sfx3.mod")
     ap.add_argument("--stage", default="files",
                     choices=["all", "mount", "files", "check", "install", "insmod"])
     args = ap.parse_args()
-    if args.mod == "zh":
+    if args.menu_file:
+        for k, (local, dest, x) in enumerate(FILES):
+            if local.startswith("MenuA7C2"):
+                FILES[k] = (args.menu_file, dest, x)
+                break
+    if args.mod == "zh" and not args.menu_file:
         for k, (local, dest, x) in enumerate(FILES):
             if local == "MenuA7C2.mod":
                 FILES[k] = ("MenuA7C2_zh4.mod", dest, x)
