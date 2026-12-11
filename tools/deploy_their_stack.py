@@ -36,7 +36,7 @@ FILES = [
     ("MenuTouchFull_auto.mod", "/tmp_bt/mods/MenuTouchFull.mod", False),
     ("LookPicker_auto2.mod",   "/tmp_bt/mods/LookPicker.mod", False),
     ("zvc_ctl.elf",            "/tmp_bt/zvc_ctl", True),
-    ("../../a7c-port/work/a7c_fw200/zvc_fl4_a7c203_fixed.ko", "/tmp_bt/zvc_fl4.ko", False),
+    ("zvc_repo.ko", "/tmp_bt/zvc_fl4.ko", False),
     ("mods/hires/Hires.mod",   "/tmp_bt/mods/Hires.mod", False),
     ("mods/hires/HiresHD.mod", "/tmp_bt/mods/HiresHD.mod", False),
 ]
