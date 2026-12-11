@@ -32,7 +32,7 @@ FILES = [
     ("mlv2_guard_compact.elf", "/tmp_bt/mlv2_guard", True),
     ("mlv2.req",               "/tmp_bt/mlv2.req",   False),
     ("core.bin",               "/tmp_bt/mlv2/core.bin", False),
-    ("MenuA7C2_auto.mod",      "/tmp_bt/mods/MenuA7C2.mod", False),
+    ("MenuA7C2_sfx.mod",       "/tmp_bt/mods/MenuA7C2.mod", False),
     ("MenuTouchFull_auto.mod", "/tmp_bt/mods/MenuTouchFull.mod", False),
     ("LookPicker_auto2.mod",   "/tmp_bt/mods/LookPicker.mod", False),
     ("zvc_ctl.elf",            "/tmp_bt/zvc_ctl", True),

@@ -750,6 +750,7 @@ static unsigned rd_local_adf(unsigned char *dst, unsigned cap);
 #define SFX_MAX 8
 static char g_sfx_name[SFX_MAX][28];
 static volatile u32 g_sfx_cnt;
+static void write_sfx_list(void);
 static volatile u32 g_sfx_cur;         /* 0 = 内置，1..N = 扫描到的文件 */
 static volatile u32 g_scan_done;
 
@@ -841,6 +842,7 @@ static void sfx_scan(void)
     }
     g_scan_done = 1;
     Ws("n="); Wdec(g_sfx_cnt); NL();
+    write_sfx_list();
 }
 
 /* 切换到第 k 个 SD 音效（k=0 内置，k>=1 取 g_sfx_name[k-1]） */
@@ -1057,6 +1059,23 @@ static int same_name(const char *a, const char *b)
 }
 
 /* SD 就绪后：按记录恢复上次选中；无记录则用第 1 个文件 */
+static void write_sfx_list(void)
+{
+    long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_list.txt", 0x241, 0644);
+    if (f < 0) return;
+    u32 i;
+    const char *z = "0\n";
+    sc3(SYS_write, f, (long)z, 2);
+    for (i = 0; i < g_sfx_cnt; i++) {
+        const char *nm = g_sfx_name[i];
+        int k = 0; while (k < 27 && nm[k]) k++;
+        sc3(SYS_write, f, (long)nm, (long)k);
+        sc3(SYS_write, f, (long)"\n", 1);
+    }
+    sc3(SYS_close, f, 0, 0);
+}
+
+static void write_sfx_list(void);
 static void restore_cur(void)
 {
     char nm[28];
