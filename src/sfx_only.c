@@ -359,23 +359,60 @@ static fsys_read_fn F_Read;
 static fsys_close_fn F_Close;
 static volatile u32 g_ssid = 0x42u;
 
+/* ---- 连拍策略（/tmp/jiritsu/sfx_burst 三字节，运行时可换，不用重编/重启）----
+ *   b0: 优先级 p1（默认 1；试 3 看是否能抢占）
+ *   b1: 槽位策略（0=固定 0；1=两声槽交替 0/1）
+ *   b2: 每次播放后是否强制重注入（1=是，下一帧前用新缓冲重写 row）
+ * 用法（相机上）：
+ *   printf '\003\001\000' > /tmp/jiritsu/sfx_burst     # 优先级3 + 双槽交替
+ *   rm -f /tmp/jiritsu/sfx_burst                        # 回到默认
+ */
+static volatile u32 g_b_prio = 1u;
+static volatile u32 g_b_slot;
+static volatile u32 g_b_reinj;
+static volatile u32 g_slot_tog;
+static volatile u32 g_play_log = 1u;
+
+static void burst_cfg(void)
+{
+    unsigned char b[4];
+    long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_burst", 0, 0);
+    long r;
+    if (f < 0) { g_b_prio = 1u; g_b_slot = 0u; g_b_reinj = 0u; return; }
+    r = sc3(SYS_read, f, (long)b, 3);
+    sc3(SYS_close, f, 0, 0);
+    if (r >= 1) g_b_prio = (b[0] ? b[0] : 1u);
+    if (r >= 2) g_b_slot = (b[1] ? 1u : 0u);
+    if (r >= 3) g_b_reinj = (b[2] ? 1u : 0u);
+}
+
 static int play_ss(void)
 {
     unsigned long long mb[16], p0[8], p1[8], p2[8];
     int rc, i;
+    u32 slot = 0u;
     if (!g_ss_inst || !f_msg_ctor || !f_msg_addp || !f_prm_ctor || !f_issue) return -1;
     for (i = 0; i < 16; i++) mb[i] = 0;
     for (i = 0; i < 8; i++) { p0[i] = 0; p1[i] = 0; p2[i] = 0; }
     f_msg_ctor(mb, 0x3410u, 0x1120u);
     f_prm_ctor(p0, g_ssid);
-    f_prm_ctor(p1, 1u);
-    f_prm_ctor(p2, 0u);
+    if (g_b_slot) { slot = (g_slot_tog ^= 1u); }
+    f_prm_ctor(p1, g_b_prio);
+    f_prm_ctor(p2, slot);
     f_msg_addp(mb, 0x1000u, p0);
     f_msg_addp(mb, 0x1001u, p1);
     f_msg_addp(mb, 0x1002u, p2);
     rc = f_issue(g_ss_inst, mb);
     if (f_prm_dtor) { f_prm_dtor(p2); f_prm_dtor(p1); f_prm_dtor(p0); }
     if (f_msg_dtor) f_msg_dtor(mb);
+    if (g_play_log) {
+        Ws("play rc="); Wint(rc);
+        Ws(" prio="); Wdec(g_b_prio);
+        Ws(" slot="); Wdec(slot);
+        Ws(" t="); Wdec(now_ms2());
+        NL();
+    }
+    if (g_b_reinj) g_retagged = 0u;
     return rc;
 }
 
@@ -1753,7 +1790,7 @@ static int my_sem(void *a, void *b, void *c, void *d)
     }
 
     /* ---------- 外部菜单改动：音量热同步（sfx_cfg[1]）---------- */
-    if (g_sd_done && (n & 511u) == 0u) ext_vol_sync();
+    if (g_sd_done && (n & 511u) == 0u) { ext_vol_sync(); burst_cfg(); }
 
     /* ---------- 音频：注入 kind16 ---------- */
     if (g_sd_done && !g_retagged && g_adf_len && (n & 255u) == 0u) {
