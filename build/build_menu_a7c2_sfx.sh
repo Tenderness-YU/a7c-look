@@ -21,7 +21,7 @@ ROOT=$(cd "$HERE/.." && pwd)
 S=${A7CLUT:-$ROOT/../work/a7clut}
 BIN=${ARM_GCC_BIN:-$ROOT/../work/xpack/xpack-arm-none-eabi-gcc-15.2.1-1.1/bin}
 REL_WB=${REL_WB:-../a7c-look/build/menu_a7c2_sfx}
-REL_OUT=${REL_OUT:-../work/a7c203_payload/MenuA7C2_sfx3.mod}
+REL_OUT=${REL_OUT:-../a7c203_payload/MenuA7C2_sfx3.mod}
 
 CC="$BIN/arm-none-eabi-gcc.exe"
 LD="$BIN/arm-none-eabi-ld.exe"
@@ -39,7 +39,7 @@ FLAGS="-mthumb -mcpu=cortex-a5 -mfpu=vfpv3-d16 -mfloat-abi=softfp -Os -ffreestan
 "$LD" --build-id=none -T fw202_src/mlv2/mod_v2.ld "$REL_WB/a.o" "$REL_WB/t.o" -o "$REL_WB/a.elf"
 
 python fw202_src/mlv2/pack_smod.py --elf "$REL_WB/a.elf" \
-  --name "A7C II Menu" --on a7c2_life --off a7c2_life --bss 81920 \
+  --name "A7C II Menu" --on a7c2_life --off a7c2_life --bss 81920 --auto-on \
   --hook "0x0659ffd6:90b583b000af04467960:a7c2_evq_push_trampoline" \
   --reloc-layout fw202_src/mods/menu_touch_full/reference_layout_ilce7c.txt \
   --data-symbol RAIL_TO_TAB \
