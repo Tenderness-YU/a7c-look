@@ -278,6 +278,7 @@ typedef int (*sem_fn)(void *, void *, void *, void *);
 static shot_fn g_shot_real;
 static getid_fn g_cat, g_mid;
 static volatile u32 g_pending;
+static volatile u32 g_dead;   /* 已自杀：不再干预任何调用 */
 static sem_fn g_sem_orig;
 static volatile u32 g_ticks;
 static volatile u32 g_phy_our;
@@ -298,8 +299,16 @@ static int my_send(void *self, u32 a, void *msg);
 /* 抄上游 v2.7b/2.7d：懒绑定的动态链接器会把「已解析真身」写回槽位，
  * 覆盖我们的钩子（表现为"只有第一张有声音"）。每次进钩子先自检：
  * 槽位不是我们 → 若已是 libObj 之外的真身就更新转发目标，然后重新挂。 */
+static int sfx_muted(void)
+{
+    long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_off", 0, 0);
+    if (f >= 0) { sc3(SYS_close, f, 0, 0); return 1; }
+    return 0;
+}
+
 static void ensure_hook(void)
 {
+    if (g_dead) return;
     u32 cur;
     if (!g_slot) return;
     cur = *(volatile u32 *)g_slot;
@@ -324,7 +333,7 @@ static int my_send(void *self, u32 a, void *msg)
         /* 「电子快门音」就是总开关：关掉才静音。
          * 不再耦合 proc 0x3a 的电子/机械判定 —— 那需要周期性 GET MGR，
          * 是唯一会让 g_mgr 悬空的调用，值不值得为它冒风险。 */
-        if (g_esh_en) g_pending = 1u;
+        if (g_esh_en && !sfx_muted()) g_pending = 1u;
     }
     return g_shot_real ? g_shot_real(self, a, msg) : 0;
 }
@@ -1643,8 +1652,27 @@ static void toggle_ui(void)
     else { sub_hide(); g_page = 0; }
 }
 
+static int sfx_should_stop(void)
+{
+    long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_stop", 0, 0);
+    if (f >= 0) { sc3(SYS_close, f, 0, 0); return 1; }
+    return 0;
+}
+
+static void sfx_unhook(void)
+{
+    if (g_slot && g_shot_real) {
+        if (sc3(SYS_mprotect, (long)(g_slot & ~0xFFFu), 0x1000, 3) == 0)
+            *(volatile u32 *)g_slot = (u32)g_shot_real;
+    }
+    g_pending = 0;
+}
+
 static int my_sem(void *a, void *b, void *c, void *d)
 {
+    if (!g_dead && sfx_should_stop()) { g_dead = 1u; sfx_unhook(); }
+    if (g_dead) return g_sem_orig ? g_sem_orig(a, b, c, d) : 0;
+
     u32 n = ++g_ticks;
 
     /* ---------- 音频：播放（钩子置的 pending） ---------- */
