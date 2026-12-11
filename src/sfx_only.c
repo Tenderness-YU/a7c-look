@@ -1796,6 +1796,143 @@ static void sfx_unhook(void)
     g_pending = 0;
 }
 
+/* ===== 对焦包围执行器（从 look203.c 移植，纯 tick 驱动、不依赖 USB）=====
+ * 参数文件 /tmp/jiritsu/bkt： "N,L,shotMs,settleMs[,delayMs]"（读完即 unlink）
+ * 流程：S2按下 -> 80ms -> S2抬起 -> shotMs -> 对焦按下 -> 80ms -> 对焦抬起
+ *      -> settleMs -> 下一张。日志 /tmp/jiritsu/bkt.log（shot n/N、END）。
+ * 硬前提：必须 MF、必须拔线、菜单必须关（菜单开着相机不吃快门/对焦事件）。*/
+#define QID_MAIN    0x007a0020u
+#define GOT_VALLOC_ 0x013d4df0u
+#define GOT_SND_    0x013d5554u
+#define BKT_FILE    "/tmp/jiritsu/bkt"
+#define BKT_LOG     "/tmp/jiritsu/bkt.log"
+
+static volatile int g_bkt_on;
+static volatile u32 g_bkt_lock;
+static int g_bkt_total, g_bkt_n, g_bkt_step, g_bkt_phase;
+static u32 g_bkt_shot_ms, g_bkt_settle_ms, g_bkt_t;
+
+static int s_len(const char *p) { int n = 0; while (p[n]) n++; return n; }
+
+static void bkt_log2(const char *tag, int a, int b)
+{
+    char buf[48];
+    int n = 0, k;
+    long fd;
+    for (k = 0; tag[k] && n < 10; k++) buf[n++] = tag[k];
+    buf[n++] = ' ';
+    app_num(buf + n, a); n += s_len(buf + n);
+    buf[n++] = ' ';
+    app_num(buf + n, b); n += s_len(buf + n);
+    buf[n++] = '\n';
+    fd = sc3(SYS_open, (long)BKT_LOG, 0x441, 0644);
+    if (fd >= 0) { sc3(SYS_write, fd, (long)buf, n); sc3(SYS_close, fd, 0, 0); }
+}
+
+static int bkt_key(u32 key, u32 st, u32 ex)
+{
+    int (*valloc)(u32, void **, u32, u32);
+    int (*snd)(u32, void *);
+    void *msg = 0;
+    int rc;
+    if (!g_obj) return -1;
+    valloc = *(int (**)(u32, void **, u32, u32))(unsigned)(g_obj + GOT_VALLOC_);
+    snd = *(int (**)(u32, void *))(unsigned)(g_obj + GOT_SND_);
+    if (!valloc || !snd) return -2;
+    rc = valloc(QID_MAIN, &msg, 16u, 1u);
+    if (rc != 0 || !msg) return -3;
+    ((u32 *)msg)[0] = key;
+    ((u32 *)msg)[1] = 0u;
+    ((u32 *)msg)[2] = st;
+    ((u32 *)msg)[3] = ex;
+    __asm__ volatile("dsb" ::: "memory");
+    return snd(QID_MAIN, msg);
+}
+
+static int bkt_parse(const char *s)
+{
+    int v[5] = { 0, 0, 0, 0, 0 };
+    int k = 0;
+    while (*s && k < 5) {
+        int x = 0, got = 0;
+        while (*s >= '0' && *s <= '9') { x = x * 10 + (*s - '0'); s++; got = 1; }
+        if (!got) break;
+        v[k++] = x;
+        if (*s == ',') s++;
+    }
+    if (k < 4) return 0;
+    if (v[0] < 1 || v[0] > 40) return 0;
+    if (v[1] < 1 || v[1] > 7) return 0;
+    g_bkt_total = v[0];
+    g_bkt_step = v[1];
+    g_bkt_shot_ms = (u32)(v[2] < 200 ? 200 : v[2]);
+    g_bkt_settle_ms = (u32)(v[3] < 100 ? 100 : v[3]);
+    g_bkt_t = now_ms2() + ((k >= 5 && v[4] > 0) ? (u32)v[4] : 3000u);
+    return 1;
+}
+
+static void bkt_poll(void)
+{
+    if (!g_bkt_on) {
+        char buf[32];
+        long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
+        long n;
+        if (fd < 0) return;
+        n = sc3(SYS_read, fd, (long)buf, 31);
+        sc3(SYS_close, fd, 0, 0);
+        if (n <= 0) return;
+        sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
+        buf[n] = 0;
+        if (!bkt_parse(buf)) { bkt_log2("badparam", (int)n, 0); return; }
+        g_bkt_on = 1;
+        g_bkt_n = 0;
+        g_bkt_phase = 0;
+        bkt_log2("start", g_bkt_total, g_bkt_step);
+        return;
+    }
+    {
+        u32 now = now_ms2();
+        if ((int)(now - g_bkt_t) < 0) return;
+        switch (g_bkt_phase) {
+        case 0:
+            bkt_key(0x1A00000Eu, 1u, 0u);
+            g_bkt_t = now + 80u;
+            g_bkt_phase = 1;
+            break;
+        case 1:
+            bkt_key(0x1A00000Eu, 0u, 0u);
+            g_bkt_n++;
+            bkt_log2("shot", g_bkt_n, g_bkt_total);
+            if (g_bkt_n >= g_bkt_total) { g_bkt_on = 0; bkt_log2("END", g_bkt_n, 0); break; }
+            g_bkt_phase = 2;
+            g_bkt_t = now + g_bkt_shot_ms;
+            break;
+        case 2:
+            bkt_key(0x1A000025u, 1u, (u32)g_bkt_step);
+            g_bkt_t = now + 80u;
+            g_bkt_phase = 3;
+            break;
+        case 3:
+            bkt_key(0x1A000025u, 0u, (u32)g_bkt_step);
+            g_bkt_phase = 0;
+            g_bkt_t = now + g_bkt_settle_ms;
+            break;
+        default:
+            g_bkt_on = 0;
+            break;
+        }
+    }
+}
+
+static void bkt_tick(u32 n)
+{
+    if (g_bkt_on) { if ((n & 15u) != 0u) return; }
+    else if ((n & 255u) != 0u) return;
+    if (__atomic_test_and_set(&g_bkt_lock, __ATOMIC_ACQ_REL)) return;
+    bkt_poll();
+    __atomic_clear(&g_bkt_lock, __ATOMIC_RELEASE);
+}
+
 static int my_sem(void *a, void *b, void *c, void *d)
 {
     if (!g_dead && sfx_should_stop()) { g_dead = 1u; sfx_unhook(); }
@@ -1803,6 +1940,7 @@ static int my_sem(void *a, void *b, void *c, void *d)
     if (g_dead) return g_sem_orig ? g_sem_orig(a, b, c, d) : 0;
 
     u32 n = ++g_ticks;
+    bkt_tick(n);
 
     /* ---------- 音频：播放（钩子置的 pending） ---------- */
     if (g_pending) {
