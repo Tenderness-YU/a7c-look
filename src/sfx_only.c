@@ -899,6 +899,51 @@ static void sfx_scan(void)
     write_sfx_list();
 }
 
+/* ADF 每帧 32 字节（1 字节头 + 31 字节 int8 残差）。
+ * 前导静音的帧残差全接近 0 —— 把它们跳掉，声音就立刻出来。
+ * 内置音（用户原始录音）前面有 98.9ms 空白，实测「响得比快门晚 100ms」；
+ * 尾部静音也削掉大部分，能缩短占住音频单元的时间（连拍关键）。
+ * 阈值保守（|v|<=6 算静音），首尾各留余量，最多各跳 150/100 帧。 */
+static void adf_trim(void)
+{
+    u32 frames = g_adf_len / 32u, f, i, skip = 0, cut = 0;
+    if (g_adf_len < 256u) return;
+    if (frames > 200u) frames = 200u;
+    for (f = 0; f < frames; f++) {
+        int loud = 0;
+        for (i = 1; i < 32u; i++) {
+            int v = (int)(signed char)g_adf[f * 32u + i];
+            if (v > 6 || v < -6) { loud = 1; break; }
+        }
+        if (loud) break;
+        skip = f + 1u;
+    }
+    if (skip > 2u) skip -= 2u; else skip = 0;
+    if (skip) {
+        u32 off = skip * 32u, n = g_adf_len - off;
+        for (i = 0; i < n; i++) g_adf[i] = g_adf[off + i];
+        g_adf_len = n;
+    }
+    frames = g_adf_len / 32u;
+    if (frames > 120u) frames = 120u;
+    for (f = 0; f < frames; f++) {
+        u32 fr = g_adf_len / 32u - 1u - f;
+        int loud = 0;
+        for (i = 1; i < 32u; i++) {
+            int v = (int)(signed char)g_adf[fr * 32u + i];
+            if (v > 6 || v < -6) { loud = 1; break; }
+        }
+        if (loud) break;
+        cut = f + 1u;
+    }
+    if (cut > 24u) cut -= 24u; else cut = 0;   /* 尾部留 ~32ms 自然衰减 */
+    if (cut) g_adf_len -= cut * 32u;
+    if ((skip || cut) && g_adf_len >= 256u) {
+        Ws("trim lead="); Wdec(skip); Ws(" tail="); Wdec(cut);
+        Ws(" len="); Wdec(g_adf_len); NL();
+    }
+}
+
 /* 切换到第 k 个 SD 音效（k=0 内置，k>=1 取 g_sfx_name[k-1]） */
 static int sfx_switch(u32 k)
 {
@@ -910,7 +955,9 @@ static int sfx_switch(u32 k)
         /* 内置：重读 long.adf */
         n = rd_local_adf(g_adf, 32768u);
         if (n < 64u) { Ws("switch: 内置缺失\n"); return -1; }
-        g_adf_len = n; g_sfx_cur = 0u; g_retagged = 0u;
+        g_adf_len = n; g_sfx_cur = 0u;
+        adf_trim();
+        g_retagged = 0u;
         save_cur(0u);
         Ws("switch -> 内置\n");
         return 0;
@@ -935,6 +982,7 @@ static int sfx_switch(u32 k)
         if (total < 64) return -1;
         g_adf_len = (u32)total;
         g_sfx_cur = k;
+        adf_trim();
         g_retagged = 0u;              /* 触发重新注入 */
         save_cur(k);
         Ws("switch -> "); Ws(g_sfx_name[k - 1u]); Ws(" len="); Wdec(g_adf_len); NL();
