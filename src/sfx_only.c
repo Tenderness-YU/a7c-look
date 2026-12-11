@@ -1068,7 +1068,7 @@ static void restore_cur(void)
         for (i = 0; i < g_sfx_cnt; i++)
             if (same_name(g_sfx_name[i], nm)) { sfx_switch(i + 1u); return; }
     }
-    sfx_switch(1u);
+    sfx_switch(0u);   /* 默认=内置（苹果音效）；要选 SD 文件可由 sfx_cur 指定 */
 }
 
 static void copy_str(char *d, int cap, const char *s)
@@ -1652,6 +1652,13 @@ static void toggle_ui(void)
     else { sub_hide(); g_page = 0; }
 }
 
+static int sfx_should_reload(void)
+{
+    long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_reload", 0, 0);
+    if (f >= 0) { sc3(SYS_close, f, 0, 0); sc3(SYS_unlink, (long)"/tmp/jiritsu/sfx_reload", 0, 0); return 1; }
+    return 0;
+}
+
 static int sfx_should_stop(void)
 {
     long f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_stop", 0, 0);
@@ -1671,6 +1678,7 @@ static void sfx_unhook(void)
 static int my_sem(void *a, void *b, void *c, void *d)
 {
     if (!g_dead && sfx_should_stop()) { g_dead = 1u; sfx_unhook(); }
+    if (!g_dead && sfx_should_reload()) restore_cur();
     if (g_dead) return g_sem_orig ? g_sem_orig(a, b, c, d) : 0;
 
     u32 n = ++g_ticks;
