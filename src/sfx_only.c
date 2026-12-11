@@ -763,6 +763,23 @@ static void vol_apply(void)
     g_retagged = 0u;                 /* 触发重注入，用新音量重写缓冲 */
 }
 
+/* 外部菜单（MenuA7C2）写 sfx_cfg[1] 改音量 -> 这里发现变化就重写缓冲。
+ * 原来只在 load_cfg() 启动时读一次，所以菜单改音量完全没反应。*/
+static void ext_vol_sync(void)
+{
+    unsigned char b[8];
+    long f, r;
+    f = sc3(SYS_open, (long)"/tmp/jiritsu/sfx_cfg", 0, 0);
+    if (f < 0) return;
+    r = sc3(SYS_read, f, (long)b, 7);
+    sc3(SYS_close, f, 0, 0);
+    if (r >= 2 && b[1] <= 2u && (u32)b[1] != g_vol_lv) {
+        g_vol_lv = (u32)b[1];
+        vol_apply();          /* g_retagged=0 -> 下一个注入周期用新音量重写 */
+        Ws("ext vol="); Wdec(g_vol_lv); Ws(" "); Wdec((u32)VOL_PCT[g_vol_lv]); Ws("%\n");
+    }
+}
+
 /* 扫描 B:/A7Cmod/A7Csound 下的 *.BIN：文件名从 finddata 里取（ASCII 串扫描） */
 static unsigned char g_fd[0x828];
 typedef u32 (*findfirst_fn)(const char *, u32, void *);   /* 第二参数是值 */
@@ -1734,6 +1751,9 @@ static int my_sem(void *a, void *b, void *c, void *d)
     } else if (!g_sd_done) {
         g_sd_done = 1u;
     }
+
+    /* ---------- 外部菜单改动：音量热同步（sfx_cfg[1]）---------- */
+    if (g_sd_done && (n & 511u) == 0u) ext_vol_sync();
 
     /* ---------- 音频：注入 kind16 ---------- */
     if (g_sd_done && !g_retagged && g_adf_len && (n & 255u) == 0u) {
