@@ -1,0 +1,91 @@
+{
+  "upstream": {
+    "url": "https://github.com/waisiwei17/sony-a7c-open-plugin",
+    "tag": "v0.4.0",
+    "commit": "953e7a5a0a4f5737d0cf2e9d2b463e5134f8742c",
+    "license": "PolyForm Noncommercial 1.0.0; see LICENSE and NOTICE",
+    "release_archives_sha256": [
+      "6647d712de4dbbe25ed249880e2997b2718224f436d36c4a0907b33a6c66c6aa",
+      "db0f7108f0bef9a3743b6ea0897aa80dff4d24d480f01e8cb5a391721ef4ee09"
+    ],
+    "archive_comparison": "evidence/dependency-archive-validation.json"
+  },
+  "reference": {
+    "url": "https://github.com/tinthien7918/sony-a7c-lut-and-menu",
+    "commit": "631068c03e4a43734347eb66503d55797da798a6",
+    "notice": "Reference license does not replace the original upstream terms"
+  },
+  "transport": {
+    "url": "https://github.com/dino2048/zv-e10-toolkit",
+    "commit": "7f1acbe6a8b5c7f074583d90663729ca30f4cdd4",
+    "license": "MIT"
+  },
+  "validation": {
+    "original_local_tests_passed": 53,
+    "camera_validation": "One previously installed ILCE-7C FW2.03 passed short SS-001 SD-module replacement checks; fresh installation with this complete new ZIP not separately tested.",
+    "source_only": false,
+    "runtime_artifact": "artifacts/A7C-v0.4.0-FW2.03-Runtime-SS001-Validated.zip",
+    "runtime_sha256": "b7708a95fea2f89620507fe509de4925ce969fdb63bf6c5d8ff7316232b3cf2f",
+    "latest_local_tests_passed": 80,
+    "fresh_public_dependency_download_test": "passed; no camera access",
+    "hardware_record": "evidence/hardware-test-2026-12-11.json",
+    "hardware_report": "docs/SS001_HARDWARE_VALIDATION.md",
+    "ai_install_instructions": "docs/AI_INSTALL.md",
+    "installation_status": "AVAILABLE WITH STAGED CHECKS: new full package first-install not separately hardware tested",
+    "known_issues": "KNOWN_ISSUES.md",
+    "ss001_fixed": true,
+    "ss001_candidate": {
+      "artifact": "artifacts/A7C-v0.4.0-FW2.03-SS001-Candidate-14site.zip",
+      "artifact_sha256": "b985ad1a04a45ef1e611972f6166f0d3aca4178020adbe6b3f54e2e91f12436a",
+      "component": "sd_card_files/mods/ShutterSound.mod",
+      "component_sha256": "5d1c7eac295e466ef1579fff37f746b9f7e02496a1c033cd2805c94df11d270b",
+      "address_corrections": 14,
+      "status": "historical candidate; matching module passed one-camera short test",
+      "test_steps": "docs/SS001_CANDIDATE_TEST.md"
+    },
+    "core_anchor_research": "Confirmed stale init-time mprotect page in core.bin; separate deployment-blocked research profile, not in SS-001 test package"
+  },
+  "v0.5.0": {
+    "upstream_url": "https://github.com/waisiwei17/sony-a7c-open-plugin/releases/tag/v0.5.0",
+    "commit": "f67871da6ef40f407da8bd3b906baab14d508aa5",
+    "full_release_zip_sha256": "b7db2661487cbbc8dd762c192546bdae7268bc690041a7d4fbdff1fa210db0f3",
+    "screen_cal_source_sha256": "72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258",
+    "screen_cal_failed_first_test_sha256": "017788269d421af0e91dad513616179bec7ecabe7169b85162362dda4c423a0b",
+    "screen_cal_corrected_short_test_sha256": "a0ba0775114c5fb183d748015bf546b7361d10b8ea8a3b1d4766e44e003534e6",
+    "profile": "profiles/v0.5.0-fw203.json",
+    "hardware_status": "SC-001: old candidate first-open rapid restart on one FW2.03 camera; rolled back. Corrected constructor pointer passed first/second open, preset, LCD/EVF, photo, old mods and cold boot in a short same-camera SD module test",
+    "evidence": "evidence/v050-screencal-port-proof.json",
+    "runtime_artifact": "artifacts/A7C-v0.5.0-FW2.03-Runtime-SC001-Candidate.zip",
+    "runtime_sha256": "c8ba804939e3f3f129a6076841d3126a780c734020ee249b747ee8a17f12ab42",
+    "screen_only_artifact": "artifacts/A7C-v0.5.0-FW2.03-ScreenCal-SC001-Short-Tested.zip",
+    "screen_only_sha256": "0956984ea9448089860db9095e4a414b257ce27ec4ef7696fbc0f95130b8e845",
+    "optional_softskin": {
+      "upstream_contributor": "reproducepark; https://github.com/waisiwei17/sony-a7c-open-plugin/pull/5",
+      "upstream_fw200_module_sha256": "cb01b0365fe550f776161b5c57c140f173916a4b2cb8d975db6436a92ca48931",
+      "sony_fw203_viewUnified2_sha256": "236532d4434ceaf5b575aca284fbdca99c8bb4cf2eea638c3f2064feb3182d77",
+      "fw203_module_sha256": "03a9983b75fee15fa342414f2a43e5e77ce7eaf27ec7b19f9dc632c22e56f181",
+      "artifact": "artifacts/A7C-v0.5.0-FW2.03-Optional-SoftSkinMenu-Candidate.zip",
+      "artifact_sha256": "992404f9992aed8ceafb72e84965f625b6265bf84424c757d526affa4058c9c1",
+      "default_bundle": false,
+      "hardware_status": "One previously installed v0.5.0 FW2.03 base passed staged menu, JPEG save/playback and cold-boot checks; no controlled face JPEG effect comparison",
+      "instructions": "docs/SOFTSKIN_FW203_OPTIONAL.md",
+      "test_record": "docs/SOFTSKIN_FW203_TEST_RECORD.md"
+    },
+    "attribution_repack": "2026-12-12: package README and THIRD_PARTY_NOTICES were revised to credit the FW2.03 repo maintainer; ScreenCal.mod and all runtime component bytes remain unchanged",
+    "isolated_source_tests": "75 run, 15 skipped (private firmware/historical fixtures absent), no camera access",
+    "current_local_tests": "78 run, 2 skipped; no camera access",
+    "fresh_dependency_download": "passed from isolated public-source copy",
+    "runtime_components_verified": 12,
+    "sd_layout_verified": 10,
+    "installation_status": "corrected ScreenCal single-module short test passed on one existing installation; another user reports successful full-package fresh installation on ILCE-7C FW2.03",
+    "fresh_install_feedback": "docs/V050_FRESH_INSTALL_FEEDBACK.md",
+    "additional_v040_camera_record": "docs/V040_SECOND_CAMERA.md; another user reports successful v0.4.0 FW2.03 installation, with interface photos; no v0.5.0 ScreenCal test on that camera",
+    "failure_evidence": "evidence/v050-first-hardware-failure.json",
+    "fixed_hardware_evidence": "evidence/v050-sc001-fixed-hardware-validation.json",
+    "historical_candidate_zip_sha256": {
+      "full": "b742bb91ae66652fbe7f5928d72eb895335543ad0de33378307cffddc3f6c90e",
+      "screen_only": "098192b6a134f734c5a269c21668fb9964fc39e3a2d4cd13cf839b119db3ddec"
+    },
+    "candidate_files": "held locally outside public upload staging; not for distribution"
+  }
+}

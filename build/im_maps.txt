@@ -1,0 +1,60 @@
+00008000-0000d000 r-xp 00000000 fc:0f 53259      /usr/bin/im.elf
+00015000-00016000 rw-p 00005000 fc:0f 53259      /usr/bin/im.elf
+00016000-002f2000 rw-p 00000000 00:00 0          [heap]
+0400a000-0400c000 r--p 00000000 fc:0f 28959      /usr/share/app/viewUsbMassStorage.uxc
+0400c000-0400f000 r-xp 00000000 fc:0f 37012      /usr/lib/libtestcmd.so
+0400f000-04016000 ---p 00003000 fc:0f 37012      /usr/lib/libtestcmd.so
+04016000-04017000 rw-p 00002000 fc:0f 37012      /usr/lib/libtestcmd.so
+04017000-04018000 r--p 00000000 fc:0f 28947      /usr/share/app/lang.uxb
+04018000-0401d000 rw-s 20028000 fc:07 138        /dev/mem
+0401d000-0401e000 rw-p 00000000 00:00 0 
+0401e000-04023000 rw-s 20028000 fc:07 138        /dev/mem
+04028000-04029000 rw-p 00000000 00:00 0 
+04029000-0402c000 r-xp 00000000 fc:0f 37061      /usr/lib/libInfraAccessLog.so
+0402c000-04033000 ---p 00003000 fc:0f 37061      /usr/lib/libInfraAccessLog.so
+04033000-04034000 rw-p 00002000 fc:0f 37061      /usr/lib/libInfraAccessLog.so
+04034000-04035000 rw-p 00000000 00:00 0 
+04039000-04051000 r-xp 00000000 fc:07 588        /lib/ld-2.11.2.so
+04051000-04054000 r--p 00000000 fc:0f 28927      /usr/share/app/global.xdb
+04054000-04058000 rw-p 00000000 00:00 0 
+04058000-04059000 r--p 00017000 fc:07 588        /lib/ld-2.11.2.so
+04059000-0405a000 rw-p 00018000 fc:07 588        /lib/ld-2.11.2.so
+0405a000-04061000 r-xp 00000000 fc:0f 36914      /usr/lib/libIMDB.so
+04061000-04068000 ---p 00007000 fc:0f 36914      /usr/lib/libIMDB.so
+04068000-0406b000 rw-p 00006000 fc:0f 36914      /usr/lib/libIMDB.so
+0406b000-0406d000 r-xp 00000000 fc:0f 36927      /usr/lib/libbackup.so
+0406d000-04074000 ---p 00002000 fc:0f 36927      /usr/lib/libbackup.so
+04074000-04075000 rw-p 00001000 fc:0f 36927      /usr/lib/libbackup.so
+04075000-04078000 r-xp 00000000 fc:07 593        /lib/libdl-2.11.2.so
+04078000-0407f000 ---p 00003000 fc:07 593        /lib/libdl-2.11.2.so
+0407f000-04080000 r--p 00002000 fc:07 593        /lib/libdl-2.11.2.so
+04080000-04081000 rw-p 00003000 fc:07 593        /lib/libdl-2.11.2.so
+04081000-04091000 r-xp 00000000 fc:07 483        /lib/libpthread-2.11.2.so
+04091000-04098000 ---p 00010000 fc:07 483        /lib/libpthread-2.11.2.so
+04098000-04099000 r--p 0000f000 fc:07 483        /lib/libpthread-2.11.2.so
+04099000-0409a000 rw-p 00010000 fc:07 483        /lib/libpthread-2.11.2.so
+0409a000-0409c000 rw-p 00000000 00:00 0 
+0409c000-0409d000 r-xp 00000000 fc:07 475        /lib/libSTMcmdexecute.so
+0409d000-040a4000 ---p 00001000 fc:07 475        /lib/libSTMcmdexecute.so
+040a4000-040a5000 rw-p 00000000 fc:07 475        /lib/libSTMcmdexecute.so
+040a5000-040a6000 rw-p 00000000 00:00 0 
+040a6000-040a7000 r-xp 00000000 fc:0f 36866      /usr/lib/libosal_utm.so
+040a7000-040ae000 ---p 00001000 fc:0f 36866      /usr/lib/libosal_utm.so
+040ae000-040af000 rw-p 00000000 fc:0f 36866      /usr/lib/libosal_utm.so
+040af000-040b8000 r-xp 00000000 fc:07 589        /lib/libgcc_s.so.1
+040b8000-040bf000 ---p 00009000 fc:07 589        /lib/libgcc_s.so.1
+040bf000-040c0000 rw-p 00008000 fc:07 589        /lib/libgcc_s.so.1
+040c0000-040c5000 r-xp 00000000 fc:07 481        /lib/librt-2.11.2.so
+040c5000-040cc000 ---p 00005000 fc:07 481        /lib/librt-2.11.2.so
+040cc000-040cd000 r--p 00004000 fc:07 481        /lib/librt-2.11.2.so
+040cd000-040ce000 rw-p 00005000 fc:07 481        /lib/librt-2.11.2.so
+040ce000-040cf000 rw-p 00000000 00:00 0 
+040cf000-040d7000 rw-s 034fd000 fc:07 138        /dev/mem
+040d7000-040d8000 rw-s 1196b000 fc:07 138        /dev/mem
+040d8000-040dc000 rw-s f1000000 fc:07 138        /dev/mem
+040dc000-040e2000 r-xp 00000000 fc:0f 36867      /usr/lib/libosal_uipc.so
+040e2000-040ea000 ---p 00006000 fc:0f 36867      /usr/lib/libosal_uipc.so
+040ea000-040eb000 rw-p 00006000 fc:0f 36867      /usr/lib/libosal_uipc.so
+040eb000-040f5000 r-xp 00000000 fc:0f 36950      /usr/lib/libOnDemandLoader.so
+040f5000-040fc000 ---p 0000a000 fc:0f 36950      /usr/lib/libOnDemandLoader.so
+040fc000-040fd000 rw-p 00009000 fc:0f 36950      /usr/lib/libOnDemandLoader.so
