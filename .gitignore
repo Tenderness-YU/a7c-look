@@ -11,3 +11,6 @@ build/*.bin
 build/*.so
 build/*.elf
 build/lut_load
+__pycache__/
+mods/hires/*.o
+*.pyc
