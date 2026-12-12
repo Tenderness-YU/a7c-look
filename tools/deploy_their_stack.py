@@ -109,6 +109,11 @@ def main():
                     help="MenuA7C2 用英文原版(en)还是中文版(zh)")
     ap.add_argument("--menu-file", default="",
                     help="直接指定 work/a7c203_payload 下的菜单产物名，例如 MenuA7C2_sfx3.mod")
+    ap.add_argument("--no-zvc-load", action="store_true",
+                    help="insmod 后不跑 zvc_ctl load（正式流程必须这样：catalog 交给 LookPicker 自己提交，"
+                         "否则导入/载入内置会 EBUSY -16）")
+    ap.add_argument("--look-file", default="",
+                    help="直接指定 work/a7c203_payload 下的滤镜 mod 名，例如 LookPicker_mirror.mod")
     ap.add_argument("--stage", default="files",
                     choices=["all", "mount", "files", "check", "install", "insmod"])
     args = ap.parse_args()
@@ -116,6 +121,11 @@ def main():
         for k, (local, dest, x) in enumerate(FILES):
             if local.startswith("MenuA7C2"):
                 FILES[k] = (args.menu_file, dest, x)
+                break
+    if args.look_file:
+        for k, (local, dest, x) in enumerate(FILES):
+            if local.startswith("LookPicker"):
+                FILES[k] = (args.look_file, dest, x)
                 break
     if args.mod == "zh" and not args.menu_file:
         for k, (local, dest, x) in enumerate(FILES):
@@ -140,8 +150,11 @@ def main():
     elif args.stage == "insmod":
         rc, o = cam.sh("insmod /tmp_bt/zvc_fl4.ko", timeout=60)
         print("insmod 返回 %s: %s" % (rc, (o or "").strip()[:200]))
-        rc, o = cam.sh("/tmp_bt/zvc_ctl load", timeout=60)
-        print("zvc_ctl load 返回 %s: %s" % (rc, (o or "").strip()[:300]))
+        if args.no_zvc_load:
+            print("zvc_ctl load 跳过（--no-zvc-load）：catalog 留给 LookPicker 自己提交")
+        else:
+            rc, o = cam.sh("/tmp_bt/zvc_ctl load", timeout=60)
+            print("zvc_ctl load 返回 %s: %s" % (rc, (o or "").strip()[:300]))
 
 
 if __name__ == "__main__":
