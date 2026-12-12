@@ -2110,11 +2110,25 @@ static void bkt_start_worker(void)
     }
 }
 
+/* 2026-12-13 01:34 二次事故：线程版仍崩（pthread_create 在本 payload 环境不可靠）。
+ * 在找到可靠的异步按键注入方式之前，这里强制禁用：参数照收、只写日志、绝不执行。*/
+#define BKT_DISABLED 1
+
 /* 主线程（钩子）里只做这件事：看参数文件、置标志。绝不发消息、绝不等待。 */
 static void bkt_poll(void)
 {
     char buf[32];
     long fd, n;
+#if BKT_DISABLED
+    fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
+    if (fd < 0) return;
+    n = sc3(SYS_read, fd, (long)buf, 31);
+    sc3(SYS_close, fd, 0, 0);
+    if (n <= 0) return;
+    sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
+    bkt_log2("DISABLED", (int)n, 0);
+    return;
+#endif
     if (__atomic_load_n(&g_bkt_on, __ATOMIC_ACQUIRE)) return;
     fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
     if (fd < 0) return;
