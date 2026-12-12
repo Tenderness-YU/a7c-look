@@ -35,7 +35,8 @@ FILES = [
     ("MenuA7C2_auto.mod",      "/tmp_bt/mods/MenuA7C2.mod", False),
     ("MenuTouchFull_auto.mod", "/tmp_bt/mods/MenuTouchFull.mod", False),
     ("LookPicker_auto2.mod",   "/tmp_bt/mods/LookPicker.mod", False),
-    ("ScreenCal.mod",          "/tmp_bt/mods/ScreenCal.mod", False),
+    # ScreenCal.mod 暂不并入：上游工程 libObj 参考基线比我们高 0x5A48，
+    # 其钩子原始字节对不上（mlv2 判 invalid → Mods 页显示 err）。见 docs/屏幕校色_移植分析.md
     ("zvc_ctl.elf",            "/tmp_bt/zvc_ctl", True),
     ("zvc_repo.ko", "/tmp_bt/zvc_fl4.ko", False),
     ("mods/hires/Hires.mod",   "/tmp_bt/mods/Hires.mod", False),
