@@ -1796,40 +1796,6 @@ static void sfx_unhook(void)
     g_pending = 0;
 }
 
-/* ===== 屏幕开合探测：只发布符号地址，不在本线程调用 =====
- * 教训：在信号量钩子线程里调 CmnPanelCommonPattern 的 getInstance/getPanelDisplayPattern
- * 会把界面带崩（呼出滤镜浮层即复位）。旧浮层 look.so 是在自己的渲染 tick 里调的，
- * 那边才是安全线程。
- * 所以这里只做一件事：dlsym 解析后把地址写到 /tmp/jiritsu/panel_sym，
- * 由 LookPicker 在自己的 tick（UI 线程）里调用。*/
-static void panel_publish(void)
-{
-    static int done;
-    void *pi, *pp;
-    char buf[40];
-    int n = 0, i;
-    long fd;
-    if (done || !g_dlsym_m) return;
-    pi = g_dlsym_m((void *)0, "_ZN21CmnPanelCommonPattern11getInstanceEv");
-    pp = g_dlsym_m((void *)0, "_ZN21CmnPanelCommonPattern22getPanelDisplayPatternEv");
-    if (!pi || !pp) return;
-    done = 1;
-    {
-        static const char H[] = "0123456789abcdef";
-        u32 v[2];
-        v[0] = (u32)(unsigned)pi;
-        v[1] = (u32)(unsigned)pp;
-        for (i = 0; i < 2; i++) {
-            int sh;
-            for (sh = 28; sh >= 0; sh -= 4) buf[n++] = H[(v[i] >> sh) & 0xfu];
-            buf[n++] = (i == 0) ? ',' : '\n';
-        }
-    }
-    fd = sc3(SYS_open, (long)"/tmp/jiritsu/panel_sym", 0x241, 0644);
-    if (fd >= 0) { sc3(SYS_write, fd, (long)buf, n); sc3(SYS_close, fd, 0, 0); }
-    Ws("panel sym published\n");
-}
-
 /* ===== 对焦包围执行器（从 look203.c 移植，纯 tick 驱动、不依赖 USB）=====
  * 参数文件 /tmp/jiritsu/bkt： "N,L,shotMs,settleMs[,delayMs]"（读完即 unlink）
  * 流程：S2按下 -> 80ms -> S2抬起 -> shotMs -> 对焦按下 -> 80ms -> 对焦抬起
@@ -2011,7 +1977,6 @@ static int my_sem(void *a, void *b, void *c, void *d)
 
     /* ---------- 外部菜单改动：音量热同步（sfx_cfg[1]）---------- */
     if (g_sd_done && (n & 511u) == 0u) { ext_vol_sync(); burst_cfg(); }
-    if ((n & 255u) == 0u) panel_publish();
 
     /* ---------- 音频：注入 kind16 ---------- */
     if (g_sd_done && !g_retagged && g_adf_len && (n & 255u) == 0u) {
