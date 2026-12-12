@@ -2036,77 +2036,100 @@ static int bkt_parse(const char *s)
     return 1;
 }
 
-/* 2026-12-13 01:10 事故：对焦包围一按"开始"就把相机卡死（关机无效、须拔电池）。
- * 根因：bkt_key() 用 snd(QID_MAIN, msg) 同步发消息给主队列，
- * 而本段代码正运行在主线程的信号量钩子里 → 等自己 → 死锁。
- * 在改用"非阻塞事件推送（菜单同款 push_key 机制）"之前，这里整体禁用。 */
-#define BKT_DISABLED 1
-
-static void bkt_poll(void)
+/* ===== 对焦包围执行器（线程版）=====
+ * 2026-12-13 01:10 事故：原实现从主线程信号量钩子里调 snd(QID_MAIN)（同步等主队列）
+ *   → 等自己 → 主线程死锁 → 关机键失效，只能拔电池。
+ * 修法：把"按快门/推对焦"这类会阻塞的调用放到**独立线程**里，
+ *   主线程（钩子）只负责"看参数文件 + 置标志"，永不阻塞。
+ */
+static void bkt_step(void)   /* 只在 worker 线程里跑 */
 {
-#if BKT_DISABLED
-    {
-        char buf[32];
-        long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
-        long n;
-        if (fd < 0) return;
-        n = sc3(SYS_read, fd, (long)buf, 31);
-        sc3(SYS_close, fd, 0, 0);
-        if (n <= 0) return;
-        sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
-        bkt_log2("DISABLED", (int)n, 0);   /* 参数照收，但不执行，绝不死锁 */
-        return;
-    }
-#endif
-    if (!g_bkt_on) {
-        char buf[32];
-        long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
-        long n;
-        if (fd < 0) return;
-        n = sc3(SYS_read, fd, (long)buf, 31);
-        sc3(SYS_close, fd, 0, 0);
-        if (n <= 0) return;
-        sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
-        buf[n] = 0;
-        if (!bkt_parse(buf)) { bkt_log2("badparam", (int)n, 0); return; }
-        g_bkt_on = 1;
-        g_bkt_n = 0;
-        g_bkt_phase = 0;
-        bkt_log2("start", g_bkt_total, g_bkt_step);
-        return;
-    }
-    {
-        u32 now = now_ms2();
-        if ((int)(now - g_bkt_t) < 0) return;
-        switch (g_bkt_phase) {
-        case 0:
-            bkt_key(0x1A00000Eu, 1u, 0u);
-            g_bkt_t = now + 80u;
-            g_bkt_phase = 1;
-            break;
-        case 1:
-            bkt_key(0x1A00000Eu, 0u, 0u);
-            g_bkt_n++;
-            bkt_log2("shot", g_bkt_n, g_bkt_total);
-            if (g_bkt_n >= g_bkt_total) { g_bkt_on = 0; bkt_log2("END", g_bkt_n, 0); break; }
-            g_bkt_phase = 2;
-            g_bkt_t = now + g_bkt_shot_ms;
-            break;
-        case 2:
-            bkt_key(0x1A000025u, 1u, (u32)g_bkt_step);
-            g_bkt_t = now + 80u;
-            g_bkt_phase = 3;
-            break;
-        case 3:
-            bkt_key(0x1A000025u, 0u, (u32)g_bkt_step);
-            g_bkt_phase = 0;
-            g_bkt_t = now + g_bkt_settle_ms;
-            break;
-        default:
-            g_bkt_on = 0;
+    u32 now = now_ms2();
+    if ((int)(now - g_bkt_t) < 0) return;
+    switch (g_bkt_phase) {
+    case 0:
+        bkt_key(0x1A00000Eu, 1u, 0u);
+        g_bkt_t = now + 80u;
+        g_bkt_phase = 1;
+        break;
+    case 1:
+        bkt_key(0x1A00000Eu, 0u, 0u);
+        g_bkt_n++;
+        bkt_log2("shot", g_bkt_n, g_bkt_total);
+        if (g_bkt_n >= g_bkt_total) {
+            __atomic_store_n(&g_bkt_on, 0u, __ATOMIC_RELEASE);
+            bkt_log2("END", g_bkt_n, 0);
             break;
         }
+        g_bkt_phase = 2;
+        g_bkt_t = now + g_bkt_shot_ms;
+        break;
+    case 2:
+        bkt_key(0x1A000025u, 1u, (u32)g_bkt_step);
+        g_bkt_t = now + 80u;
+        g_bkt_phase = 3;
+        break;
+    case 3:
+        bkt_key(0x1A000025u, 0u, (u32)g_bkt_step);
+        g_bkt_phase = 0;
+        g_bkt_t = now + g_bkt_settle_ms;
+        break;
+    default:
+        __atomic_store_n(&g_bkt_on, 0u, __ATOMIC_RELEASE);
+        break;
     }
+}
+
+static void *bkt_worker(void *arg)
+{
+    typedef unsigned (*usleep_fn_t)(unsigned);
+    usleep_fn_t us = (usleep_fn_t)g_dlsym_m((void *)0, "usleep");
+    (void)arg;
+    for (;;) {
+        if (__atomic_load_n(&g_bkt_on, __ATOMIC_ACQUIRE)) bkt_step();
+        if (us) us(8000u);
+    }
+    return (void *)0;
+}
+
+static void bkt_start_worker(void)
+{
+    typedef int (*pc_fn_t)(void *, const void *, void *(*)(void *), void *);
+    static int started;
+    pc_fn_t pc;
+    if (started) return;
+    if (!g_dlsym_m) return;
+    pc = (pc_fn_t)g_dlsym_m((void *)0, "pthread_create");
+    if (!pc) { Ws("no pthread_create\n"); return; }
+    started = 1;
+    if (pc((void *)0, (const void *)0, bkt_worker, (void *)0) != 0) {
+        Ws("pthread_create fail\n");
+        started = 0;
+    } else {
+        Ws("bkt worker up\n");
+    }
+}
+
+/* 主线程（钩子）里只做这件事：看参数文件、置标志。绝不发消息、绝不等待。 */
+static void bkt_poll(void)
+{
+    char buf[32];
+    long fd, n;
+    if (__atomic_load_n(&g_bkt_on, __ATOMIC_ACQUIRE)) return;
+    fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
+    if (fd < 0) return;
+    n = sc3(SYS_read, fd, (long)buf, 31);
+    sc3(SYS_close, fd, 0, 0);
+    if (n <= 0) return;
+    sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
+    buf[n] = 0;
+    if (!bkt_parse(buf)) { bkt_log2("badparam", (int)n, 0); return; }
+    g_bkt_n = 0;
+    g_bkt_phase = 0;
+    g_bkt_t = now_ms2();
+    bkt_start_worker();
+    __atomic_store_n(&g_bkt_on, 1u, __ATOMIC_RELEASE);
+    bkt_log2("start", g_bkt_total, g_bkt_step);
 }
 
 static void bkt_tick(u32 n)
