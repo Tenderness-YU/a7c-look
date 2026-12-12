@@ -39,8 +39,13 @@ def main() -> int:
     ap.add_argument("src")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--fn-shift", default="0x5a4c", help="libObj 函数引用位移（默认 0x5A4C）")
+    ap.add_argument("--hook-shift", default="", help="钩子目标位移（默认同 --fn-shift）")
     args = ap.parse_args()
 
+    global FN_SHIFT, HOOK_SHIFT
+    FN_SHIFT = int(args.fn_shift, 16)
+    HOOK_SHIFT = int(args.hook_shift, 16) if args.hook_shift else FN_SHIFT
     d = bytearray(open(args.src, "rb").read())
     magic, ver, flags, name, code_size, fnv, bss, on_off, off_off, nhooks = \
         struct.unpack_from("<III32s6I", d, 0)
