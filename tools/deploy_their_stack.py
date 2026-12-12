@@ -114,8 +114,8 @@ def main():
     ap.add_argument("--no-zvc-load", action="store_true",
                     help="insmod 后不跑 zvc_ctl load（正式流程必须这样：catalog 交给 LookPicker 自己提交，"
                          "否则导入/载入内置会 EBUSY -16）")
-    ap.add_argument("--screen-file", default="",
-                    help="指定屏幕校色 mod 名（默认 ScreenCal.mod）")
+    ap.add_argument("--with-screen", default="",
+                    help="按需挂载屏幕校色 mod（如 ScreenCal_ours.mod）；不给则不挂")
     ap.add_argument("--look-file", default="",
                     help="直接指定 work/a7c203_payload 下的滤镜 mod 名，例如 LookPicker_mirror.mod")
     ap.add_argument("--stage", default="files",
@@ -126,11 +126,8 @@ def main():
             if local.startswith("MenuA7C2"):
                 FILES[k] = (args.menu_file, dest, x)
                 break
-    if args.screen_file:
-        for k, (local, dest, x) in enumerate(FILES):
-            if local.startswith("ScreenCal"):
-                FILES[k] = (args.screen_file, dest, x)
-                break
+    if args.with_screen:
+        FILES.append((args.with_screen, "/tmp_bt/mods/ScreenCal.mod", False))
     if args.look_file:
         for k, (local, dest, x) in enumerate(FILES):
             if local.startswith("LookPicker"):
