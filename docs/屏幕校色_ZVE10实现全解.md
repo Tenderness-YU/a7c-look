@@ -143,3 +143,54 @@ a7c-port/dump/libObj.so  (21285392 B)  == /usr/lib/libObj.so
 - **不能**：在没有 A7C 槽位地址之前，别上机写任何显示内存
 - 上游 `waisiwei17` 的 `ScreenCal.mod` 是 **ILCE-7C FW 2.00** 的二进制，与本机 FW 2.03 钩子字节不符，
   **并装/重定位这条路已判死**，不要再投入
+
+## 8. 关键转折：A7C 有原生的「面板色彩」API（不用物理地址）
+
+在固件里（`a7c-port/dump/*.so`，已确认与本机一致）查到：
+
+### 8.1 导出符号（libBizFw.so，有符号表）
+
+```
+OBJAVBBCBASECLASS::VdfCh::setPanelColor(const VDF::VDF_PRM_DISP_SET_PANEL_COLOR&)   @ 0x379ED  228B
+OBJAVBBCBASECLASS::VdfCh::getPanelColor(VDF::VDF_PRM_DISP_GET_PANEL_COLOR_COMP&)   @ 0x37AD1  236B
+OBJAVBBCBASECLASS::VdfCh::setPanelBrightness(...)                                  @ 0x37819  232B
+（同族还有 setPanelZoom / setPeaking / setGridLine / setLineOut / setYUVLayout ...）
+```
+
+反汇编可见其模式：**组装一条 VDF 消息（msg id 形态如 `movw r3,#0x109`）+ 字段 + 调
+`DataflowInfraCh::sndRcvAsyncDataflowMsg`**，即标准的「发命令给显示管线」通道。
+
+### 8.2 参数与日志（libObj.so）
+
+```
+[ObjDisplay]L_PRM_VDF_PANEL_COLOR          （面板色参数，带 old/new 打印）
+[ObjDisplay]PARAMID_PANEL_COLOR Err!! / Over Range!!   （有范围校验）
+[ObjDisplay]PRM_APP_PANEL_COLOR
+[ObjRenderer]State_StartMonitorLut[T] / SequenceAppSetMonitorLutCmd BeginExecCommand
+[ObjRenderer]MSGID_...  （另有 MSGID_SET_COLOR_CORRECT_CMD / SET_COLOR_MODE_CMD 等）
+```
+
+即 A7C 内部本来就有「设监看 LUT」的序列命令（`SequenceAppSetMonitorLutCmd`）
+和「面板色」参数（`L_PRM_VDF_PANEL_COLOR`）。
+
+### 8.3 为什么这是正路
+
+| | 物理地址路线（ZV-E10 式） | 原生 API 路线（本机） |
+|---|---|---|
+| 需要 | 找到 4 个未知 PA | 只需函数地址 + 结构体布局 |
+| 找地址 | 要扫内存 → **已两次把机器干崩** | 不需要碰内存 |
+| 结构 | 与 ZV-E10 不同（已证） | 由符号+反汇编可直接读 |
+| 风险 | 写错地址 = 花屏/复位 | 参数越界会被固件自己拒绝（有范围校验） |
+
+## 9. 下一步（不需要上机冒险）
+
+1. **反汇编 `setPanelColor` @0x379ED**：看它校验哪些字段、范围常量是多少 → 反推
+   `VDF_PRM_DISP_SET_PANEL_COLOR` 的字段语义（色温？RGB 增益？gamma？）
+2. **找 `setPanelColor` 的调用者**（原生菜单里改「显示屏色彩」的地方）→ 看结构体怎么填、
+   值域怎么映射（这一步能直接抄出可用参数）
+3. **在 payload 里用 dlsym 解析该符号**（payload 的 dlsym 已验证可用：
+   它成功解析过 `CmnPanelCommonPattern`）→ 菜单第 4 页写参数文件，payload 调用 API
+4. 全程不碰物理地址、不扫内存
+
+> 注：`VdfCh` 实例的获取方式待查（大概率经 `GlobalAccessor` 或 `ObjAvbbcCmn`，
+> 与 `getPrintLevel` 同族用法）。
