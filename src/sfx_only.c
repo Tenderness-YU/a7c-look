@@ -1796,6 +1796,51 @@ static void sfx_unhook(void)
     g_pending = 0;
 }
 
+/* ===== 屏幕开合并态探测（给 LookPicker 浮层自动换位置用）=====
+ * 从 look203.c 移植：CmnPanelCommonPattern::getPanelDisplayPattern()
+ *   6 = LCD 贴机身（正常姿势），7 = 翻出/自拍
+ * 固件只区分这两态（三态拿不到，见 look203.c 注释）。
+ * 变化时写 /tmp/jiritsu/panel_pat（内容 "6" / "7"），mod 侧读它做镜像。*/
+typedef void *(*panel_inst_fn)(void);
+typedef int   (*panel_pat_fn)(void *);
+static panel_inst_fn g_panel_inst;
+static panel_pat_fn  g_panel_pat;
+static volatile int  g_panel_pat_last = -1;
+static u32 g_panel_probe_ms;
+
+static void panel_probe(void)
+{
+    u32 now = now_ms2();
+    void *inst;
+    int v;
+    if ((u32)(now - g_panel_probe_ms) < 200u) return;
+    g_panel_probe_ms = now;
+    if (!g_panel_pat) {
+        if (!g_dlsym_m) return;
+        g_panel_inst = (panel_inst_fn)g_dlsym_m((void *)0,
+                        "_ZN21CmnPanelCommonPattern11getInstanceEv");
+        g_panel_pat  = (panel_pat_fn)g_dlsym_m((void *)0,
+                        "_ZN21CmnPanelCommonPattern22getPanelDisplayPatternEv");
+        if (!g_panel_pat) return;
+        Ws(g_panel_inst ? "panel sym ok\n" : "panel inst missing\n");
+    }
+    inst = g_panel_inst ? g_panel_inst() : 0;
+    if (!inst) return;
+    v = g_panel_pat(inst);
+    if (v != g_panel_pat_last) {
+        char b[4];
+        int n = 0;
+        long fd;
+        g_panel_pat_last = v;
+        if (v >= 0 && v < 10) b[n++] = (char)('0' + v);
+        else { b[n++] = '?'; }
+        b[n++] = '\n';
+        fd = sc3(SYS_open, (long)"/tmp/jiritsu/panel_pat", 0x241, 0644);
+        if (fd >= 0) { sc3(SYS_write, fd, (long)b, n); sc3(SYS_close, fd, 0, 0); }
+        Ws("panel pat="); Wdec((u32)v); NL();
+    }
+}
+
 /* ===== 对焦包围执行器（从 look203.c 移植，纯 tick 驱动、不依赖 USB）=====
  * 参数文件 /tmp/jiritsu/bkt： "N,L,shotMs,settleMs[,delayMs]"（读完即 unlink）
  * 流程：S2按下 -> 80ms -> S2抬起 -> shotMs -> 对焦按下 -> 80ms -> 对焦抬起
@@ -1977,6 +2022,7 @@ static int my_sem(void *a, void *b, void *c, void *d)
 
     /* ---------- 外部菜单改动：音量热同步（sfx_cfg[1]）---------- */
     if (g_sd_done && (n & 511u) == 0u) { ext_vol_sync(); burst_cfg(); }
+    if ((n & 255u) == 0u) panel_probe();
 
     /* ---------- 音频：注入 kind16 ---------- */
     if (g_sd_done && !g_retagged && g_adf_len && (n & 255u) == 0u) {
