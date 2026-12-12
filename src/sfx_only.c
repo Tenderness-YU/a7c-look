@@ -1994,24 +1994,31 @@ static void bkt_log2(const char *tag, int a, int b)
     if (fd >= 0) { sc3(SYS_write, fd, (long)buf, n); sc3(SYS_close, fd, 0, 0); }
 }
 
+/* 2026-12-13 01:38：改用**异步事件投递**（菜单 push_key_native 同款）替代同步 snd。
+ *   mgr   = *(u32*)(g_obj + 0x148D210)      // EventManager 实例槽
+ *   ev    = operator new(16)                // g_obj + 0x108C41
+ *   ctor(ev, key, st, ex)                   // g_obj + 0x8A02E9 （两个 u8 参数即 st/ex）
+ *   push(mgr, ev, 1)                        // g_obj + 0x8A1895 —— 非阻塞，立即返回
+ * 这条路径没有任何"等待主线程"，因此不会自锁。 */
+#define OBJ_OP_NEW      0x00108c41u
+#define OBJ_EV_CTOR     0x008a02e9u
+#define OBJ_EVMGR_PUSH  0x008a1895u
+#define OBJ_EVMGR_SLOT  0x0148d210u
+
 static int bkt_key(u32 key, u32 st, u32 ex)
 {
-    int (*valloc)(u32, void **, u32, u32);
-    int (*snd)(u32, void *);
-    void *msg = 0;
-    int rc;
+    typedef void *(*op_new_fn)(u32);
+    typedef void (*ev_ctor_fn)(void *, u32, u8, u8);
+    typedef int  (*push_fn)(u32, void *, u32);
+    u32 mgr;
+    void *ev;
     if (!g_obj) return -1;
-    valloc = *(int (**)(u32, void **, u32, u32))(unsigned)(g_obj + GOT_VALLOC_);
-    snd = *(int (**)(u32, void *))(unsigned)(g_obj + GOT_SND_);
-    if (!valloc || !snd) return -2;
-    rc = valloc(QID_MAIN, &msg, 16u, 1u);
-    if (rc != 0 || !msg) return -3;
-    ((u32 *)msg)[0] = key;
-    ((u32 *)msg)[1] = 0u;
-    ((u32 *)msg)[2] = st;
-    ((u32 *)msg)[3] = ex;
-    __asm__ volatile("dsb" ::: "memory");
-    return snd(QID_MAIN, msg);
+    mgr = *(u32 *)(unsigned)(g_obj + OBJ_EVMGR_SLOT);
+    if (!mgr) return -2;
+    ev = ((op_new_fn)(unsigned)(g_obj + OBJ_OP_NEW))(16u);
+    if (!ev) return -3;
+    ((ev_ctor_fn)(unsigned)(g_obj + OBJ_EV_CTOR))(ev, key, (u8)st, (u8)ex);
+    return ((push_fn)(unsigned)(g_obj + OBJ_EVMGR_PUSH))(mgr, ev, 1u);
 }
 
 static int bkt_parse(const char *s)
@@ -2036,13 +2043,8 @@ static int bkt_parse(const char *s)
     return 1;
 }
 
-/* ===== 对焦包围执行器（线程版）=====
- * 2026-12-13 01:10 事故：原实现从主线程信号量钩子里调 snd(QID_MAIN)（同步等主队列）
- *   → 等自己 → 主线程死锁 → 关机键失效，只能拔电池。
- * 修法：把"按快门/推对焦"这类会阻塞的调用放到**独立线程**里，
- *   主线程（钩子）只负责"看参数文件 + 置标志"，永不阻塞。
- */
-static void bkt_step(void)   /* 只在 worker 线程里跑 */
+/* 主线程（钩子）里跑状态机：每步都是非阻塞的 push，不会自锁。 */
+static void bkt_step(void)
 {
     u32 now = now_ms2();
     if ((int)(now - g_bkt_t) < 0) return;
@@ -2057,7 +2059,7 @@ static void bkt_step(void)   /* 只在 worker 线程里跑 */
         g_bkt_n++;
         bkt_log2("shot", g_bkt_n, g_bkt_total);
         if (g_bkt_n >= g_bkt_total) {
-            __atomic_store_n(&g_bkt_on, 0u, __ATOMIC_RELEASE);
+            g_bkt_on = 0;
             bkt_log2("END", g_bkt_n, 0);
             break;
         }
@@ -2075,75 +2077,31 @@ static void bkt_step(void)   /* 只在 worker 线程里跑 */
         g_bkt_t = now + g_bkt_settle_ms;
         break;
     default:
-        __atomic_store_n(&g_bkt_on, 0u, __ATOMIC_RELEASE);
+        g_bkt_on = 0;
         break;
     }
 }
 
-static void *bkt_worker(void *arg)
-{
-    typedef unsigned (*usleep_fn_t)(unsigned);
-    usleep_fn_t us = (usleep_fn_t)g_dlsym_m((void *)0, "usleep");
-    (void)arg;
-    for (;;) {
-        if (__atomic_load_n(&g_bkt_on, __ATOMIC_ACQUIRE)) bkt_step();
-        if (us) us(8000u);
-    }
-    return (void *)0;
-}
-
-static void bkt_start_worker(void)
-{
-    typedef int (*pc_fn_t)(void *, const void *, void *(*)(void *), void *);
-    static int started;
-    pc_fn_t pc;
-    if (started) return;
-    if (!g_dlsym_m) return;
-    pc = (pc_fn_t)g_dlsym_m((void *)0, "pthread_create");
-    if (!pc) { Ws("no pthread_create\n"); return; }
-    started = 1;
-    if (pc((void *)0, (const void *)0, bkt_worker, (void *)0) != 0) {
-        Ws("pthread_create fail\n");
-        started = 0;
-    } else {
-        Ws("bkt worker up\n");
-    }
-}
-
-/* 2026-12-13 01:34 二次事故：线程版仍崩（pthread_create 在本 payload 环境不可靠）。
- * 在找到可靠的异步按键注入方式之前，这里强制禁用：参数照收、只写日志、绝不执行。*/
-#define BKT_DISABLED 1
-
-/* 主线程（钩子）里只做这件事：看参数文件、置标志。绝不发消息、绝不等待。 */
 static void bkt_poll(void)
 {
-    char buf[32];
-    long fd, n;
-#if BKT_DISABLED
-    fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
-    if (fd < 0) return;
-    n = sc3(SYS_read, fd, (long)buf, 31);
-    sc3(SYS_close, fd, 0, 0);
-    if (n <= 0) return;
-    sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
-    bkt_log2("DISABLED", (int)n, 0);
-    return;
-#endif
-    if (__atomic_load_n(&g_bkt_on, __ATOMIC_ACQUIRE)) return;
-    fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
-    if (fd < 0) return;
-    n = sc3(SYS_read, fd, (long)buf, 31);
-    sc3(SYS_close, fd, 0, 0);
-    if (n <= 0) return;
-    sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
-    buf[n] = 0;
-    if (!bkt_parse(buf)) { bkt_log2("badparam", (int)n, 0); return; }
-    g_bkt_n = 0;
-    g_bkt_phase = 0;
-    g_bkt_t = now_ms2();
-    bkt_start_worker();
-    __atomic_store_n(&g_bkt_on, 1u, __ATOMIC_RELEASE);
-    bkt_log2("start", g_bkt_total, g_bkt_step);
+    if (!g_bkt_on) {
+        char buf[32];
+        long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
+        long n;
+        if (fd < 0) return;
+        n = sc3(SYS_read, fd, (long)buf, 31);
+        sc3(SYS_close, fd, 0, 0);
+        if (n <= 0) return;
+        sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
+        buf[n] = 0;
+        if (!bkt_parse(buf)) { bkt_log2("badparam", (int)n, 0); return; }
+        g_bkt_on = 1;
+        g_bkt_n = 0;
+        g_bkt_phase = 0;
+        bkt_log2("start", g_bkt_total, g_bkt_step);
+        return;
+    }
+    bkt_step();
 }
 
 static void bkt_tick(u32 n)
