@@ -2036,8 +2036,28 @@ static int bkt_parse(const char *s)
     return 1;
 }
 
+/* 2026-12-13 01:10 事故：对焦包围一按"开始"就把相机卡死（关机无效、须拔电池）。
+ * 根因：bkt_key() 用 snd(QID_MAIN, msg) 同步发消息给主队列，
+ * 而本段代码正运行在主线程的信号量钩子里 → 等自己 → 死锁。
+ * 在改用"非阻塞事件推送（菜单同款 push_key 机制）"之前，这里整体禁用。 */
+#define BKT_DISABLED 1
+
 static void bkt_poll(void)
 {
+#if BKT_DISABLED
+    {
+        char buf[32];
+        long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
+        long n;
+        if (fd < 0) return;
+        n = sc3(SYS_read, fd, (long)buf, 31);
+        sc3(SYS_close, fd, 0, 0);
+        if (n <= 0) return;
+        sc3(SYS_unlink, (long)BKT_FILE, 0, 0);
+        bkt_log2("DISABLED", (int)n, 0);   /* 参数照收，但不执行，绝不死锁 */
+        return;
+    }
+#endif
     if (!g_bkt_on) {
         char buf[32];
         long fd = sc3(SYS_open, (long)BKT_FILE, 0, 0);
