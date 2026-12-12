@@ -194,3 +194,45 @@ OBJAVBBCBASECLASS::VdfCh::setPanelBrightness(...)                               
 
 > 注：`VdfCh` 实例的获取方式待查（大概率经 `GlobalAccessor` 或 `ObjAvbbcCmn`，
 > 与 `getPrintLevel` 同族用法）。
+
+## 10. setPanelColor 拆解结果（libBizFw 0x379ED，228 B）
+
+```c
+int VdfCh::setPanelColor(this, const VDF_PRM_DISP_SET_PANEL_COLOR &in)
+{
+    VDF_PRM_DISP_SET_PANEL_COLOR msg;      // 本地构造
+    msg.hdr = { 0x2001, 0x104, 12, 1 };    // +0,+2,+4,+6（第四字段 12 = 消息体长度）
+    msg.u8_8 = in.u8_8;                    // 只读结构体这两个字节
+    msg.u8_9 = in.u8_9;
+    allocOsalId(...);
+    DataflowInfraCh::sndAsyncDataflowMsg(this+4, &msg, 12, ...);
+}
+```
+
+**结论**：
+- 消息只有 **12 字节**，载荷就是两个 u8 —— 所以这是「面板色（色温/色调一类的枚举）」，**不是** 3×3 矩阵 + 33 点 LUT 那套。
+- `libBizFw.so` 里**没有** LUT / Gamma 相关的显示 API（只有 setPanelColor / getPanelColor / setEffectColorbar）。
+- libObj 里的两个调用点（`ObjDisplay` 命令处理内，0xDE0020 / 0xDE681C）传的是**硬编码 `(3, 7)`**；
+  `viewUnified2.so`（菜单库）**没有**调用者 → 原生菜单不是走这条设色。
+
+### 10.1 这意味着什么
+
+| 想要的能力 | 现有 API 能否做到 |
+|---|---|
+| 中和屏幕偏黄/偏绿（轻微白平衡） | **可能可以**（如果那两个字节是色温/色调枚举） |
+| 5 档风格化预设（苹果通透、人像微暖…） | **做不到**（那需要矩阵+LUT；A7C 没暴露这类 API） |
+| 监看 LUT（Log→709） | 只找到内部 `SequenceAppSetMonitorLutCmd`（消息序列），未暴露成简单函数 |
+
+### 10.2 下一步（要做"能调"的版本，需要一次上机试验）
+
+1. `VdfCh` 构造器在 0x37321（40 B，参数是通道号 `ushort`，调用点用 `0x2A=42`）
+2. 试验路径：payload 里 `dlsym` 拿 `VdfCh::VdfCh(ushort)` 与 `VdfCh::setPanelColor(...)` →
+   自建实例（`this` 用 `--bss` 里一块 64B），传 `{u8_8, u8_9}` → 扫描 (0..15)×(0..15)
+   看屏幕有没有变化。**固件自带 Over Range 校验，越界最多不生效**
+3. 若有效 → 菜单第 4 页只做「色温/色调微调」这一件事（诚实：做不了 5 档风格预设）
+4. 若无效 → 说明这两个字节不是颜色值，得回到 `ObjDisplay` 命令侧找真正的设置入口
+
+### 10.3 已排除
+
+- 物理地址路线（ZV-E10 式）：A7C 结构不同，且两次盲读把机器干崩
+- 并装上游 `ScreenCal.mod`：ILCE-7C FW 2.00 二进制，与本机 FW 2.03 钩子字节不符
