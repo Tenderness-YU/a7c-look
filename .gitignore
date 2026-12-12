@@ -1,8 +1,9 @@
-build/*.so
-build/lut_load
-build/*.bin
-build/*.err
-*.o
-*.pyc
-__pycache__/
-.DS_Store
+# 构建中间产物（可重建，不入库）
+build/*.dis
+build/*.mod
+build/menu_base/
+build/sd/
+build/burst*.bin
+build/sfx*.so
+test-output/
+*.genie
