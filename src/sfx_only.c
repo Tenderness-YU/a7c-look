@@ -1796,6 +1796,171 @@ static void sfx_unhook(void)
     g_pending = 0;
 }
 
+/* ===== 一次性内存探针（调试用）=====
+ * 目的：验证上游 ScreenCal 的钩子位移。它的钩子记录 ref=0x0659A0DA、期望字节
+ * 0a0600002046fff799ff。这里把 libObj 里 ref-8..ref+8 的字节打出来，
+ * 看哪个候选地址（0x5A48 / 0x5A4C 位移）真的对上。
+ * 写 /tmp/jiritsu/probe.txt，只在存在 /tmp/jiritsu/probe_go 时执行一次。*/
+/* ===== 一次性 VA 探针（只读，安全）=====
+ * 目的：验证 2026-12-10 文档里筛出的三个候选 LUT 斜坡 VA
+ *   0x6464396C / 0x64650EA2 / 0x646512A2
+ * 做法：先解析 /proc/self/maps 确认该 VA 在已映射段内，再读 66 字节。
+ * 未映射则跳过（绝不硬读，避免踩空把相机带复位）。
+ * 触发：存在 /tmp/jiritsu/va_go */
+/* ===== maps 导出（只读，安全）=====
+ * 把本进程 /proc/self/maps 原样写到 /tmp/jiritsu/maps.txt，供离线推算 VA。
+ * 触发：存在 /tmp/jiritsu/maps_go */
+static void lp_memset_(void *d, int c, unsigned n) { unsigned char *p = (unsigned char *)d; while (n--) *p++ = (unsigned char)c; }
+
+/* ===== 面板色彩试验（A7C 原生 API）=====
+ * 依据：libBizFw.so
+ *   VdfCh::VdfCh(u16 ch)                              @0x37321
+ *   VdfCh::setPanelColor(const VDF_PRM_DISP_SET_PANEL_COLOR&) @0x379ED
+ *   -> 组 12 字节消息 {0x2001,0x104,12,1} + prm.u8[8] + prm.u8[9]
+ * 触发：/tmp/jiritsu/sc_set 内容 "a,b"（十进制 0..255）；变化时执行一次
+ * 安全：先用原生调用点的 (3,7) 试；结果写 /tmp/jiritsu/sc_log
+ */
+static void sc_try(void)
+{
+    typedef void (*vdfch_ctor_fn)(void *self, unsigned short ch);
+    typedef int  (*set_color_fn)(void *self, const void *prm);
+    static u8 inst41[64] __attribute__((aligned(16)));
+    static u8 inst42[64] __attribute__((aligned(16)));
+    static u8 prm[16] __attribute__((aligned(16)));
+    static int built;
+    static int last_a = -1, last_b = -1, last_ch = -1;
+    char buf[64];
+    long fd, n;
+    int a = -1, b = -1, i, k, rc, ch = 0, seen = 0;
+
+    fd = sc3(SYS_open, (long)"/tmp/jiritsu/sc_set", 0, 0);
+    if (fd < 0) return;
+    n = sc3(SYS_read, fd, (long)buf, 63);
+    sc3(SYS_close, fd, 0, 0);
+    if (n <= 0) return;
+    buf[n] = 0;
+    for (i = 0, k = 0; i < n && k < 3; i++) {
+        if (buf[i] >= '0' && buf[i] <= '9') {
+            int v = 0;
+            while (i < n && buf[i] >= '0' && buf[i] <= '9' && v < 1000) { v = v * 10 + (buf[i] - '0'); i++; }
+            if (k == 0) a = v; else if (k == 1) b = v; else ch = v;
+            k++; seen = k;
+        }
+    }
+    if (a < 0 || b < 0) return;
+    if (seen < 3) ch = 0x2a;
+    if (a == last_a && b == last_b && ch == last_ch) return;
+    last_a = a; last_b = b; last_ch = ch;
+
+    if (!g_dlsym_m) return;
+    if (!built) {
+        vdfch_ctor_fn ctor = (vdfch_ctor_fn)g_dlsym_m((void *)0, "_ZN17OBJAVBBCBASECLASS5VdfChC1Et");
+        if (!ctor) return;
+        lp_memset_(inst41, 0, sizeof(inst41));
+        lp_memset_(inst42, 0, sizeof(inst42));
+        lp_memset_(prm, 0, sizeof(prm));
+        ctor(inst41, 0x29u);
+        ctor(inst42, 0x2au);
+        built = 1;
+        Ws("vdfch built (41/42)\n");
+    }
+    {
+        set_color_fn sc = (set_color_fn)g_dlsym_m((void *)0,
+            "_ZN17OBJAVBBCBASECLASS5VdfCh13setPanelColorERKN3VDF28VDF_PRM_DISP_SET_PANEL_COLORE");
+        if (!sc) return;
+        prm[8] = (u8)a;
+        prm[9] = (u8)b;
+        rc = sc((ch == 0x29) ? (void *)inst41 : (void *)inst42, prm);
+    }
+    {
+        static const char H[] = "0123456789abcdef";
+        int m = 0;
+        u32 v = (u32)rc;
+        int sh;
+        for (sh = 28; sh >= 0; sh -= 4) buf[m++] = H[(v >> sh) & 0xfu];
+        buf[m++] = '\n';
+        k = (int)sc3(SYS_open, (long)"/tmp/jiritsu/sc_log", 0x241, 0644);
+        if (k >= 0) { sc3(SYS_write, k, (long)buf, m); sc3(SYS_close, k, 0, 0); }
+        Ws("sc rc="); Wdec((u32)(rc & 0xffffu)); NL();
+    }
+}
+
+/* ===== 面板色闭环验证（set -> get 对照表）=====
+ * 触发：存在 /tmp/jiritsu/sc_sweep
+ * 输出：/tmp/jiritsu/sc_table  每行 "ch,a,b -> r8,r9"
+ * 目的：不靠肉眼，用读回值判断哪一档写入被固件接受。
+ */
+static void sc_sweep(void)
+{
+    typedef void (*vdfch_ctor_fn)(void *self, unsigned short ch);
+    typedef int  (*set_color_fn)(void *self, const void *prm);
+    typedef int  (*get_color_fn)(void *self, void *comp);
+    static u8 i41[64] __attribute__((aligned(16)));
+    static u8 i42[64] __attribute__((aligned(16)));
+    static u8 prm[16] __attribute__((aligned(16)));
+    static u8 comp[64] __attribute__((aligned(16)));
+    static const u8 cand[][2] = { {0,0},{0,3},{0,7},{3,0},{3,3},{3,7},{7,0},{7,7},{7,15} };
+    static int done;
+    vdfch_ctor_fn ctor;
+    set_color_fn setf;
+    get_color_fn getf;
+    char out[700];
+    int n = 0, k, i, rc;
+    long fd;
+
+    if (done) return;
+    if (sc3(SYS_open, (long)"/tmp/jiritsu/sc_sweep", 0, 0) < 0) return;
+    done = 1;
+    if (!g_dlsym_m) return;
+    ctor = (vdfch_ctor_fn)g_dlsym_m((void *)0, "_ZN17OBJAVBBCBASECLASS5VdfChC1Et");
+    setf = (set_color_fn)g_dlsym_m((void *)0,
+        "_ZN17OBJAVBBCBASECLASS5VdfCh13setPanelColorERKN3VDF28VDF_PRM_DISP_SET_PANEL_COLORE");
+    getf = (get_color_fn)g_dlsym_m((void *)0,
+        "_ZN17OBJAVBBCBASECLASS5VdfCh13getPanelColorERN3VDF33VDF_PRM_DISP_GET_PANEL_COLOR_COMPE");
+    if (!ctor || !setf || !getf) { Ws("sweep: sym missing\n"); return; }
+    lp_memset_(i41, 0, sizeof(i41));
+    lp_memset_(i42, 0, sizeof(i42));
+    ctor(i41, 0x29u);
+    ctor(i42, 0x2au);
+
+    for (k = 0; k < 2; k++) {
+        void *inst = k ? (void *)i42 : (void *)i41;
+        int ch = k ? 0x2a : 0x29;
+        for (i = 0; i < (int)(sizeof(cand)/2); i++) {
+            lp_memset_(prm, 0, sizeof(prm));
+            lp_memset_(comp, 0, sizeof(comp));
+            prm[8] = cand[i][0];
+            prm[9] = cand[i][1];
+            rc = setf(inst, prm);
+            getf(inst, comp);
+            /* ch,a,b -> rc r8 r9 */
+            out[n++] = (char)('0' + (ch / 10) % 10);
+            out[n++] = (char)('0' + ch % 10);
+            out[n++] = ',';
+            out[n++] = (char)('0' + cand[i][0] / 10);
+            out[n++] = (char)('0' + cand[i][0] % 10);
+            out[n++] = ',';
+            out[n++] = (char)('0' + cand[i][1] / 10);
+            out[n++] = (char)('0' + cand[i][1] % 10);
+            out[n++] = ' ';
+            out[n++] = '-'; out[n++] = '>';
+            out[n++] = ' ';
+            out[n++] = (char)('0' + (rc ? 1 : 0));
+            out[n++] = ' ';
+            out[n++] = (char)('0' + (comp[8] / 10) % 10);
+            out[n++] = (char)('0' + comp[8] % 10);
+            out[n++] = ',';
+            out[n++] = (char)('0' + (comp[9] / 10) % 10);
+            out[n++] = (char)('0' + comp[9] % 10);
+            out[n++] = '\n';
+            if (n > 640) break;
+        }
+    }
+    fd = sc3(SYS_open, (long)"/tmp/jiritsu/sc_table", 0x241, 0644);
+    if (fd >= 0) { sc3(SYS_write, fd, (long)out, n); sc3(SYS_close, fd, 0, 0); }
+    Ws("sweep done\n");
+}
+
 /* ===== 对焦包围执行器（从 look203.c 移植，纯 tick 驱动、不依赖 USB）=====
  * 参数文件 /tmp/jiritsu/bkt： "N,L,shotMs,settleMs[,delayMs]"（读完即 unlink）
  * 流程：S2按下 -> 80ms -> S2抬起 -> shotMs -> 对焦按下 -> 80ms -> 对焦抬起
@@ -1941,6 +2106,7 @@ static int my_sem(void *a, void *b, void *c, void *d)
 
     u32 n = ++g_ticks;
     bkt_tick(n);
+    if ((n & 63u) == 0u) { sc_try(); sc_sweep(); }
 
     /* ---------- 音频：播放（钩子置的 pending） ---------- */
     if (g_pending) {
