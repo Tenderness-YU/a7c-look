@@ -137,22 +137,27 @@ int main(int argc, char **argv) {
     long fd;
     int hits = 0;
 
-    if (argc < 3) {
-        wstr(2, "usage: sc_scan <start_hex> <end_hex> [step_min] [step_max]\n");
+    if (argc < 4) {
+        wstr(2, "usage: sc_scan <pid> <lo_hex> <hi_hex> [step_min] [step_max]\n");
         return 2;
     }
-    start = parse_hex(argv[1]) & ~1u;
-    end   = parse_hex(argv[2]);
-    if (argc >= 4) smin = parse_hex(argv[3]);
-    if (argc >= 5) smax = parse_hex(argv[4]);
+    start = parse_hex(argv[2]) & ~1u;
+    end   = parse_hex(argv[3]);
+    if (argc >= 5) smin = parse_hex(argv[4]);
+    if (argc >= 6) smax = parse_hex(argv[5]);
 
-    fd = sc3(SYS_open, (long)"/dev/mem", 0, 0);
-    if (fd < 0) { wstr(2, "open /dev/mem failed\n"); return 3; }
+    {
+        static char path[40];
+        int k = 0, i;
+        const char *pre = "/proc/";
+        for (i = 0; pre[i]; i++) path[k++] = pre[i];
+        for (i = 0; argv[1][i] && k < 34; i++) path[k++] = argv[1][i];
+        path[k++] = '/'; path[k++] = 'm'; path[k++] = 'e'; path[k++] = 'm';
+        path[k] = 0;
+        fd = sc3(SYS_open, (long)path, 0, 0);
+    }
+    if (fd < 0) { wstr(2, "open /proc/pid/mem failed\n"); return 3; }
 
-    load_iomem();
-    wstr(1, "system-ram segments=");
-    wdec(1, (long)ram_n);
-    wstr(1, "\n");
     wstr(1, "scan ");
     whex(1, start); wstr(1, " .. "); whex(1, end);
     wstr(1, " step ");
@@ -162,7 +167,6 @@ int main(int argc, char **argv) {
     for (uint32_t pa = start; pa < end; pa += sizeof(buf)) {
         uint32_t want = sizeof(buf);
         if (pa + want > end) want = end - pa;
-        if (!in_system_ram(pa)) continue;          /* 红线：非 System RAM 一律不读 */
         sc3(SYS_lseek, fd, (long)pa, 0);
         long got = sc3(SYS_read, fd, (long)buf, (long)want);
         if (got <= 0) continue;
