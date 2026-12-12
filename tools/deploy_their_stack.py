@@ -114,6 +114,8 @@ def main():
     ap.add_argument("--no-zvc-load", action="store_true",
                     help="insmod 后不跑 zvc_ctl load（正式流程必须这样：catalog 交给 LookPicker 自己提交，"
                          "否则导入/载入内置会 EBUSY -16）")
+    ap.add_argument("--no-menu", action="store_true",
+                    help="不装我们自己的 MenuA7C2（隔离测试第三方面板被打断的情况）")
     ap.add_argument("--no-look", action="store_true",
                     help="不装 LookPicker（用于与其它抢同一钩子的 mod 做隔离测试）")
     ap.add_argument("--with-screen", default="",
@@ -128,9 +130,10 @@ def main():
             if local.startswith("MenuA7C2"):
                 FILES[k] = (args.menu_file, dest, x)
                 break
+    if args.no_menu:
+        FILES[:] = [f for f in FILES if not f[0].startswith("MenuA7C2")]
     if args.no_look:
-        global FILES
-        FILES = [f for f in FILES if not f[0].startswith("LookPicker")]
+        FILES[:] = [f for f in FILES if not f[0].startswith("LookPicker")]
     if args.with_screen:
         FILES.append((args.with_screen, "/tmp_bt/mods/ScreenCal.mod", False))
     if args.look_file:
