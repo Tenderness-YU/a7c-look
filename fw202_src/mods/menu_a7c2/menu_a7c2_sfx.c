@@ -67,19 +67,6 @@
 #define FN_WGT_SET_ANIMATE  (LIBOBJ_REF_BASE + 0x0062cc49u)
 #define FN_WGT_ON_ANIMATE   (LIBOBJ_REF_BASE + 0x0062c8ebu)
 #define FN_LAYER_MOVE_LAST  (LIBOBJ_REF_BASE + 0x00627629u)
-
-/* ---- WidgetSystem 鼠标注入（2.03 符号表实查，名/址对应）----
- * sys_getInstance                         0x00617025
- * getMousePosInFramebuffer(u8,s16*,s16*)  0x0061730d
- * postMouseMove(u8,s16,s16,u32)           0x006183d1
- * postMousePress(u8,u8,u32)               0x00618461
- * postMouseRelease(u8,u8,u32)             0x006184c9
- * 原生行认的是"指针点击"，不是 OK 键事件 —— 这就是 4K 超采触摸不生效的根因。*/
-#define FN_WS_INSTANCE      (LIBOBJ_REF_BASE + 0x00617025u)
-#define FN_WS_GET_POS       (LIBOBJ_REF_BASE + 0x0061730du)
-#define FN_WS_POST_MOVE     (LIBOBJ_REF_BASE + 0x006183d1u)
-#define FN_WS_POST_PRESS    (LIBOBJ_REF_BASE + 0x00618461u)
-#define FN_WS_POST_REL      (LIBOBJ_REF_BASE + 0x006184c9u)
 #define FN_ID_GEN           (LIBOBJ_REF_BASE + 0x0063cbfdu)
 #define FN_WS_GET_INSTANCE  (LIBOBJ_REF_BASE + 0x00617025u)
 #define FN_WS_CREATE_LAYER  (LIBOBJ_REF_BASE + 0x0061723du)
@@ -272,11 +259,6 @@ struct a7c2_state {
     uint32_t bk_n;          /* 已拍张数 */
     uint32_t bk_due;        /* 下一步时间点 */
     uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
-    /* ---- 指针点击注入（插件页 native 行）---- */
-    uint32_t pt_run;        /* 1 = 正在注入一次点击 */
-    uint32_t pt_stage;      /* 0=移入+移动指针 1=按下 2=抬起 3=收尾 */
-    uint32_t pt_x, pt_y;    /* 点击坐标 */
-    uint32_t pt_due;        /* 下一步时间点 */
 };
 
 _Static_assert(sizeof(struct a7c2_state) <= 81920u, "a7c2_state fits --bss 81920");
@@ -1496,53 +1478,6 @@ static uint32_t bk_next_n(uint32_t n)
     return (n > 30u) ? 30u : n;
 }
 
-
-/* ---- 指针点击注入：把一次"点 (x,y)"送给原生 WidgetSystem ----
- * 原生菜单平时被我们移到 -2000，所以命中测试前必须先把它挪回原位，
- * 点完再压回去（我们的覆盖层在最上层，挪回期间屏幕不会露出原生菜单）。*/
-static void pt_tick(volatile struct a7c2_state *s, uint32_t now)
-{
-    void *ws;
-    if (!s->pt_run) return;
-    if ((int32_t)(now - s->pt_due) < 0) return;
-
-    ws = ((void *(*)(void))(FN_WS_INSTANCE))();
-    if (!ws) { s->pt_run = 0; return; }
-
-    switch (s->pt_stage) {
-    case 0: {   /* 移入原位 + 移动指针 */
-        uint32_t menu = lookup_live_menu(s);
-        if (menu) {
-            const float home[2] = {0.0f, 0.0f};
-            ((vec2_fn)FN_WIDGET_SET_POS)((void *)menu, home);
-            s->hidden_menu = menu;
-        }
-        ((void (*)(void *, uint32_t, int32_t, int32_t, uint32_t))(FN_WS_POST_MOVE))
-            (ws, 0u, (int32_t)s->pt_x, (int32_t)s->pt_y, now);
-        s->pt_due = now + 60u;
-        s->pt_stage = 1;
-        break;
-    }
-    case 1:     /* 按下 */
-        ((void (*)(void *, uint32_t, uint32_t, uint32_t))(FN_WS_POST_PRESS))(ws, 0u, 0u, now);
-        s->pt_due = now + 60u;
-        s->pt_stage = 2;
-        break;
-    case 2:     /* 抬起 */
-        ((void (*)(void *, uint32_t, uint32_t, uint32_t))(FN_WS_POST_REL))(ws, 0u, 0u, now);
-        s->pt_due = now + 120u;
-        s->pt_stage = 3;
-        break;
-    default: {  /* 收尾：把原生菜单压回屏外 */
-        uint32_t menu = lookup_live_menu(s);
-        if (menu) a7c2_hide_old_menu(s, menu, 1);
-        s->pt_run = 0;
-        s->last_mode = 0u;   /* 强制重绘 */
-        break;
-    }
-    }
-}
-
 static void bk_tick(volatile struct a7c2_state *s, uint32_t now)
 {
     int32_t d;
@@ -1618,7 +1553,6 @@ static void a7c2_tick(void *self) {
     if (s->bkt_n == 0u && s->bkt_step == 0u) {   /* 首次运行：默认 3 张 / 步进 5 / 间隔1.5s / 倒计时3s */
         s->bkt_n = 5u; s->bkt_step = 5u; s->bkt_wait = 1500u; s->bkt_delay = 3000u;
     }
-    pt_tick(s, now);   /* 指针点击注入（插件页 native 行） */
     bk_tick(s, now);   /* 对焦包围：在菜单 tick 里跑（与 look203 同环境） */
 
     /* 原生全屏页（隐私声明等）关闭后，原生 UI 会把菜单重新显示并可能把我们的图层压下去：
@@ -2212,17 +2146,6 @@ static void a7c2_tick(void *self) {
                     s->last_row = r + 1u;
                     s->mv_row = r;
                     s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
-                    if (tab_sel == 7u && page_sel == 1u && (r + 1u) != A7C2_SC_ROW) {
-                        /* 插件页的 native 行：改用**指针点击**，不再合成 OK 键。
-                         * 原生行认的是 WidgetSystem 的鼠标事件；合成键只会让行停在半按
-                         * （这正是 4K 超采"闪一下不生效"的根因）。*/
-                        s->pt_x = (uint32_t)x;
-                        s->pt_y = (uint32_t)y;
-                        s->pt_stage = 0u;
-                        s->pt_due = now;
-                        s->pt_run = 1u;
-                        return;
-                    }
                     s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
                     push_key_native(s, KEY_ENTER_PRESS);
                     if (tab_sel == 7u && page_sel == 1u && (r + 1u) == A7C2_SC_ROW) {
