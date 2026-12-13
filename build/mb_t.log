@@ -8,11 +8,11 @@ G:\AI项目\2026-11-30-20-57-47\work\xpack\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin\
 {
   "name": "A7C II Menu",
   "file": "artifacts\\MenuA7C2_sfx4t.mod",
-  "code_bytes": 21992,
+  "code_bytes": 22000,
   "hooks": 1,
   "submenu_items": 0,
-  "size": 22544,
-  "sha256": "8b9c8fcba509d013ae5da1bc86f8883cb9e9c68f3f13d8225bd34707015baf2c",
+  "size": 22552,
+  "sha256": "1c3a83c1ca30ca06a4717213ca66eec6dca2bb1974f6520b10f0e83218999dd6",
   "reloc_libs": {
     "libObj.so": [
       "0x5d00000",
@@ -209,245 +209,246 @@ G:\AI项目\2026-11-30-20-57-47\work\xpack\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin\
       "lib": "libObj.so"
     },
     {
-      "offset": "0x2884",
+      "offset": "0x288c",
       "value": "0x6327629",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x2888",
+      "offset": "0x2890",
       "value": "0x6315423",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x2ccc",
+      "offset": "0x2cd4",
       "value": "0x17ea8fd8",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x2cd0",
+      "offset": "0x2cd8",
       "value": "0x17ac753d",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x2cd4",
+      "offset": "0x2cdc",
       "value": "0x15dcf845",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x2cd8",
+      "offset": "0x2ce0",
       "value": "0x5e15553",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x2ce4",
+      "offset": "0x2cec",
       "value": "0x17ac74d9",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x3048",
+      "offset": "0x3050",
       "value": "0x17ac753d",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x3050",
+      "offset": "0x3058",
       "value": "0x15de6db9",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x3054",
+      "offset": "0x305c",
       "value": "0x15de6851",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x3078",
+      "offset": "0x3080",
       "value": "0x15de6827",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x33ec",
+      "offset": "0x33f4",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x33f0",
+      "offset": "0x33f8",
       "value": "0x6327629",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x3940",
+      "offset": "0x3948",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x3944",
+      "offset": "0x394c",
       "value": "0x5e15553",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x3d24",
-      "value": "0x6317339",
       "lib": "libObj.so"
     },
     {
       "offset": "0x3d2c",
+      "value": "0x6317339",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x3d34",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x3d3c",
+      "offset": "0x3d44",
       "value": "0x631730d",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x41c4",
+      "offset": "0x41cc",
       "value": "0x15de6851",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x41c8",
+      "offset": "0x41d0",
       "value": "0x15de6827",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x41d0",
+      "offset": "0x41d8",
       "value": "0x15de6db9",
       "lib": "viewUnified2.so"
     },
     {
-      "offset": "0x41d4",
+      "offset": "0x41dc",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x45d4",
+      "offset": "0x45dc",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x4838",
+      "offset": "0x4840",
       "value": "0x17ac7a0f",
       "lib": "CautionConfig.so"
     },
     {
-      "offset": "0x483c",
+      "offset": "0x4844",
       "value": "0x5e15553",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x4b6c",
-      "value": "0x6315423",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4b70",
-      "value": "0x632cc49",
-      "lib": "libObj.so"
-    },
-    {
       "offset": "0x4b74",
-      "value": "0x5e641e1",
+      "value": "0x6315423",
       "lib": "libObj.so"
     },
     {
       "offset": "0x4b78",
-      "value": "0x631385d",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4b8c",
-      "value": "0x5e16411",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ee4",
-      "value": "0x6317025",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ee8",
-      "value": "0x633cbfd",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4eec",
-      "value": "0x631723d",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ef0",
-      "value": "0x6315423",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ef4",
-      "value": "0x631544d",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f04",
-      "value": "0x5e159e1",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f10",
-      "value": "0x5e1564f",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f18",
-      "value": "0x5e155dd",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f20",
-      "value": "0x5e1572b",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f24",
-      "value": "0x63138a1",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f28",
-      "value": "0x632c8eb",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f38",
-      "value": "0x5e64271",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4f3c",
-      "value": "0x6313801",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ff4",
-      "value": "0x631723d",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ff8",
-      "value": "0x631544d",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x4ffc",
-      "value": "0x6315423",
-      "lib": "libObj.so"
-    },
-    {
-      "offset": "0x5000",
       "value": "0x632cc49",
       "lib": "libObj.so"
     },
     {
-      "offset": "0x501c",
+      "offset": "0x4b7c",
+      "value": "0x5e641e1",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4b80",
+      "value": "0x631385d",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4b94",
+      "value": "0x5e16411",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4eec",
+      "value": "0x6317025",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4ef0",
+      "value": "0x633cbfd",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4ef4",
+      "value": "0x631723d",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4ef8",
+      "value": "0x6315423",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4efc",
+      "value": "0x631544d",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f0c",
+      "value": "0x5e159e1",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f18",
+      "value": "0x5e1564f",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f20",
+      "value": "0x5e155dd",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f28",
+      "value": "0x5e1572b",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f2c",
+      "value": "0x63138a1",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f30",
+      "value": "0x632c8eb",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f40",
+      "value": "0x5e64271",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4f44",
+      "value": "0x6313801",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x4ffc",
+      "value": "0x631723d",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x5000",
+      "value": "0x631544d",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x5004",
+      "value": "0x6315423",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x5008",
+      "value": "0x632cc49",
+      "lib": "libObj.so"
+    },
+    {
+      "offset": "0x5024",
       "value": "0x659ffe1",
       "lib": "libObj.so"
     }
   ]
 }
-flags=0xc code=21992 bss=81920 on=0x4a0d hooks=1  OK
+flags=0xc code=22000 bss=81920 on=0x4a15 hooks=1  OK
+synced -> /g/AI椤圭洰/2026-11-30-20-57-47/a7c-look/../work/a7c203_payload/MenuA7C2_sfx4t.mod
