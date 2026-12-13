@@ -1,0 +1,5 @@
+# smoke.txt — harness 冒烟
+shot smoke-1
+tap 300 152
+shot smoke-2
+quit

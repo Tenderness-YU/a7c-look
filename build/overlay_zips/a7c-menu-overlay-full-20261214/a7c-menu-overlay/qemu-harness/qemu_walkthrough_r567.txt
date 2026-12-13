@@ -1,0 +1,133 @@
+# qemu_walkthrough_r567.txt — 批3 R5 创意外观 + R6 原生确认框 + R7 间隔拍摄 QEMU 走查脚本
+# 坐标系：640x480（与 host 预览/参照页同口径）
+# 跑法：bash qemu-harness/run_overlay_qemu.sh evidence/qemu-r567 qemu-harness/qemu_walkthrough_r567.txt 6
+# 每 shot 产出同名 PNG + 帧 JSON（OVL_STATE + FNV，fingerprint_ok）
+# 口径：QEMU 内为叠层状态机直驱（tap=坐标命中注入，与批1/批2 同口径）；
+#       R5 apply/R6 ENTER·MENU 派发/R7 快门链均为记账桩（ev_* 可核），
+#       实机链路（write(0x7E5D)/0x7FFF 哨兵原厂分发/快门触发）留实机批次，不硬仿。
+#       now_ms 缺省走 fn 时钟地板（FN_CLOCK_SPACING_MS=1500，overlay_agent.c），
+#       B10 冷却/一次一发分支用显式时间戳确定性复现。
+#
+# 坐标速查（PIL 实测/模块几何常量）：
+#   R5 入口行 (300,152)；Fn slot0 (53,337)；浮层列表行 k (120,102+44k)（行1 FL2 y=146）；
+#     离开 (570,47)；强度条 (480,444)
+#   R6 确定 (593,453)；取消 (448,453)（CT_OK_X 548+45 / CT_CANCEL_X 404+45 / CT_BTN_Y 434+19）
+#   R7 行 k (320,71+53k)；▼ (347,311)；▲ (347,37)；弹层选项 k (282,118+50k)；关闭 (540,454)
+
+# ================= R5：创意外观 LOOK 浮层 =================
+
+# ---------- R5-1 叠层菜单内入口（场景A：「创意外观」入口行高亮） ----------
+look_open 0
+look_state
+shot q5-1-look-menu-entry
+# 期望: visible=0 scene=0；入口行形态（菜单内入口，对照 129 标题联动口径）。
+
+# ---------- R5-2 点入口 → LOOK 档位浮层（FL/FL2/FL3 档位列表） ----------
+look_tap 300 152
+look_state
+shot q5-2-look-popup
+# 期望: visible=1 ev_open=1；档位列表（FL 高亮 sel=0）+强度条+离开。
+
+# ---------- R5-3 点 FL2 行 → apply 桩切档（记账） ----------
+look_tap 120 146
+look_state
+shot q5-3-look-select-fl2
+# 期望: cursor=1 sel=1 ev_select=1 ev_dispatch=1（apply_count=1）；FL2 高亮。
+#       实机=write(0x7E5D) FD_APPLY 桩注释口径（槽号 1 起始），QEMU 只记账。
+
+# ---------- R5-4 Fn 宫格入口（场景B：slot0=创意外观） ----------
+look_open 1
+look_state
+shot q5-4-look-fn-entry
+# 期望: visible=0 scene=1；Fn 宫格 slot0=创意外观 入口形态。
+
+# ---------- R5-5 Fn 入口点按 → 浮层联动 ----------
+look_tap 53 337
+look_state
+shot q5-5-look-fn-open
+# 期望: visible=1 ev_open=1（Fn slot0 入口联动开浮层）。
+
+# ================= R6：原生确认框触控 =================
+
+# ---------- R6-1 确认框全景（确定/取消按钮几何，对照 392） ----------
+confirm_open 0
+confirm_state
+shot q6-1-confirm-full
+# 期望: visible=1 kind=0 focus=OK；按钮几何 CT_OK(548..637)/CT_CANCEL(404..493) y434..471。
+
+# ---------- R6-2 点「确定」→ ENTER 记账 ----------
+confirm_tap 593 453
+confirm_state
+shot q6-2-confirm-ok-enter
+# 期望: button_hit=OK ev_enter=1 enter_dispatched=1 ct_ret=1（CT_ACT_ENTER）；
+#       确认语义零改写（只推 ENTER，不代答/不关框）。实机=0x7FFF 哨兵改写后仍调原厂分发（B53）。
+
+# ---------- R6-3 新确认 + 点「取消」→ MENU 记账 ----------
+confirm_open 0
+confirm_tap 448 453
+confirm_state
+shot q6-3-confirm-cancel-menu
+# 期望: button_hit=CANCEL ev_menu=1 menu_dispatched=1 ct_ret=2（CT_ACT_MENU）。
+
+# ---------- R6-4 格式化框只读观察（kind=1） ----------
+confirm_open 1
+confirm_state
+shot q6-4-format-observe
+# 期望: kind=1 只读观察态（本轮不动格式化框，docs/观察-格式化确认框.md 口径）。
+
+# ---------- R6-5 只读态点「确定」→ 拒发（计数不增） ----------
+confirm_tap 593 453
+confirm_state
+shot q6-5-format-deny
+# 期望: ct_ret=-5（CT_ERR_READONLY）ev_deny=1；enter_dispatched 不增（fail-closed）。
+
+# ================= R7：间隔拍摄菜单页 =================
+
+# ---------- R7-1 功能页 1/2（对照 301） ----------
+ivs_open
+ivs_state
+shot q7-1-ivs-page1
+# 期望: visible=1 page=0；行=间隔拍摄/拍摄开始时间/拍摄间隔/拍摄次数/AE跟踪灵敏度
+#       +只读「拍摄时间」读数（3秒×30=0时01分30秒）。
+
+# ---------- R7-2 ▼ 翻 2/2 + 点「间隔内的快门类型」→ 选项弹层（对照 306） ----------
+ivs_tap 347 311
+ivs_tap 320 71
+ivs_state
+shot q7-2-ivs-popup-shutter
+# 期望: page=1 cursor=5 popup=5；弹层选项行（电子快门/机械快门 形态）。
+
+# ---------- R7-3 点弹层选项 → B64 单击=移动+ENTER+关闭 ----------
+ivs_tap 282 118
+ivs_state
+shot q7-3-ivs-popup-select
+# 期望: popup=-1 ev_select+1；选中值迁移（B64 语义，0 CHECK）。
+
+# ---------- R7-4 点「拍摄间隔优先」→ 选项弹层（对照 307） ----------
+ivs_tap 320 124
+ivs_state
+shot q7-4-ivs-popup-prio
+# 期望: cursor=6 popup=6；开/关选项形态。
+
+# ---------- R7-5 选项+回 1/2+预计时间联动（10秒×3 → 0时00分30秒） ----------
+ivs_tap 282 118
+ivs_tap 347 37
+ivs_tap 320 177
+ivs_tap 282 268
+ivs_tap 320 230
+ivs_tap 282 218
+ivs_state
+shot q7-5-ivs-est-linked
+# 期望: page=0 interval_s=10 shots=3 est="0时00分30秒" ev_calc 增（预计时间联动）。
+
+# ---------- R7-6 调度状态机桩 tick 序列（记账；快门链 QEMU 不验） ----------
+ivs_sched start 1000
+ivs_tick 1000
+ivs_tick 11000
+ivs_tick 21000
+ivs_state
+shot q7-6-ivs-sched
+# 期望（按 start_s=1 真实语义修正）: sched=RUNNING shots_fired=2 ev_shutter=2
+#       —— 拍摄开始时间=1秒 使首张推迟到 t0+1s=2000ms；tick@11000 补发 #1、tick@21000 发 #2，
+#       第 3 张 due 22000（再 tick 一次即 3/3；host 单测 U1 覆盖 1000/11000/21000 三张完整序列）。
+#       快门真触发留实机小样（10s×3 张，work/r7-device-verify.md；QEMU 无镜头模型不验）。

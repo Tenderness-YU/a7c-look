@@ -1,0 +1,180 @@
+# qemu_walkthrough_r34.txt — 批2 R3 Fn 12 宫格 + R4 我的菜单 QEMU 走查脚本（集成终版）
+# 坐标系：640x480（与 host 预览/参照页同口径）
+# 跑法：bash qemu-harness/run_overlay_qemu.sh evidence/qemu-r3r4 qemu-harness/qemu_walkthrough_r34.txt
+# 每 shot 产出同名 PNG + 帧 JSON（OVL_STATE + FNV，fingerprint_ok）
+# 口径：QEMU 内为叠层状态机直驱（tap=坐标命中注入，与批1 r1/r2 同口径）；
+#       Fn 键派发为记账桩（fn_ret/计数可核），实机 OSAL qid 0x7A0020 派发链留实机批次。
+#       fn 命令带逻辑时钟地板（overlay_agent.c FN_CLOCK_SPACING_MS=1500）保证逐键节奏确定；
+#       B10 拒发分支用显式时间戳（fn_key <name> <now_ms>）确定性复现。
+#
+# 坐标速查（格中心，PIL 实测口径）：
+#   行0 cy=337 / 行1 cy=398：c0=53 c1=160 c2=267 c3=374 c4=481 c5=588
+#   底部：变更 (340,454)  返回 (540,454)
+#   R4 选择器：顶栏 y0..45，行 k 顶 y=46+53k（左分类/右条目/位置行同）；双栏分割 x=370；
+#   LIST/设置页：顶栏 y0..42，行 k 顶 y=43+53k；底栏 y427..480。
+
+# ================= R3：Fn 12 宫格 =================
+
+# ---------- R3-1 宫格全景（对照 pages/129：标题联动「创意外观」+ 2x6 宫格 + 变更/返回条） ----------
+fn_open
+fn_state
+shot r3q-1-fn-grid-full
+# 期望: cursor=0 title_idx=0 subpage=0 fn_open=1；画面=129 形态（标题带图标+slot0 橙格）。
+
+# ---------- R3-2 点格选中态变化 + 标题联动（4 例，含「创意外观」） ----------
+fn_tap 374 337
+fn_state
+shot r3q-2a-tap-slot3
+# 期望: cursor=3 title_idx=3；标题「美肤效果」，格3 橙底。
+fn_tap 53 337
+fn_state
+shot r3q-2b-tap-slot0
+# 期望: cursor=0 title_idx=0；标题「创意外观」（带图标形态，对照 129）。
+fn_tap 53 398
+fn_state
+shot r3q-2c-tap-slot6
+# 期望: cursor=6 title_idx=6；标题「白平衡」。
+fn_tap 267 337
+fn_state
+shot r3q-2d-tap-slot2
+# 期望: cursor=2 title_idx=2；标题「防抖」。
+
+# ---------- R3-3 Fn 子页（格11 JPEG影像尺寸 → pages/130 形态） ----------
+fn_tap 588 398
+fn_state
+shot r3q-3-fn-subpage
+# 期望: cursor=11 title_idx=11 subpage=1 subpage_slot=11 ev_subpage+1；
+#       画面=130 形态：标题「JPEG影像尺寸」纯文字（无图标）+ 14M 格橙底。
+
+# ---------- R3-4 底部「变更/返回」操作条各一 ----------
+fn_tap 340 454
+fn_state
+shot r3q-4a-bar-change
+# 期望: ev_action+1，last_event~"change"；画面不迁移（记账语义）。
+fn_tap 540 454
+fn_state
+shot r3q-4b-bar-back
+# 期望: subpage=0 ev_subpage+1 last_event~"back"（子页关，Fn 仍开）。
+
+# ---------- R3-6 12 格逐格注入走查（每格：坐标→选中项变化→BFS 键路径记账） ----------
+fn_open
+fn_tap 53 337     # slot0 创意外观   期望 cursor ->0 title_idx=0
+shot r3q-6a-slot0
+fn_tap 160 337    # slot1 测光模式   期望 cursor ->1
+shot r3q-6b-slot1
+fn_tap 267 337    # slot2 防抖       期望 cursor ->2
+shot r3q-6c-slot2
+fn_tap 374 337    # slot3 美肤效果   期望 cursor ->3
+shot r3q-6d-slot3
+fn_tap 481 337    # slot4 对焦模式   期望 cursor ->4
+shot r3q-6e-slot4
+fn_tap 588 337    # slot5 ISO感度    期望 cursor ->5
+shot r3q-6f-slot5
+fn_tap 53 398     # slot6 白平衡     期望 cursor ->6
+shot r3q-6g-slot6
+fn_tap 160 398    # slot7 触摸操作   期望 cursor ->7
+shot r3q-6h-slot7
+fn_tap 267 398    # slot8 快门音     期望 cursor ->7->8
+shot r3q-6i-slot8
+fn_tap 374 398    # slot9 脸部AF     期望 cursor ->9
+shot r3q-6j-slot9
+fn_tap 481 398    # slot10 空槽      期望 不变（B58/B65 拒投，fn_ret=-5）
+shot r3q-6k-slot10-empty
+fn_tap 588 398    # slot11 JPEG影像尺寸 期望 cursor ->11 subpage=1
+shot r3q-6l-slot11
+fn_state
+# 逐格 BFS 键路径与宿主走查日志 evidence/host-preview-r3/fn-12grid-walkthrough.log 互证
+# （(9->11)=[0x1AF,0x1AF] 等；A7C 实机键转义语义）。
+
+# ---------- R3-5 派发守卫（确定性时间戳：B10 冷却拒发 + Fn 关闭拒发） ----------
+# 注：命令行内不得带行尾注释（guest 整行匹配；qemu-r3r4 首跑 fn_close 行尾注释致整行
+#     匹配失败的教训已由补测 evidence/qemu-r3supp/ 闭环——本文件已修）。
+#     期望 fn_ret=0（ev_key_dispatched+1）
+fn_key enter 900000
+#     期望 fn_ret=-4（B10 冷却拒发，间隔 100ms<300ms）
+fn_key enter 900100
+fn_state
+shot r3q-5-dispatch-guard
+fn_close
+#     关 Fn 后（getFnMenuExistenceStatus 桩=未开）；期望 fn_ret=-3（fail-closed）
+fn_key enter 900400
+fn_state
+
+# ================= R4：我的菜单强化 =================
+
+# ---------- w1 初始态：我的菜单列表（双页签，tab0，对照 pages/17 语境） ----------
+mymenu_open
+shot r4-w1-list
+# 期望: mm_mode=LIST tab=0 items=[0,0] show=1
+
+# ---------- w2 进入选择器第 1 页（对照 pages/217） ----------
+mm_tap 300 69
+shot r4-w2-picker-p1
+# 期望: mm_mode=ADD_PICKER page=1 cat=0 row=0；顶栏「添加项目：选择项目」+「1/54」
+
+# ---------- w3 翻页 1/54 -> 2/54（页码联动） ----------
+mm_page next
+shot r4-w3-picker-p2
+# 期望: page=2 ev_page_turn=1；顶栏「2/54」
+
+# ---------- w4 分类切换（左栏第 3 行「文件」）→ 右栏重置 ----------
+mm_tap 200 178
+shot r4-w4-cat-switch
+# 期望: cat=2 page=13（页配额 7/5/5/11/18/5/3）row=0 ev_cat_switch=1
+
+# ---------- w5 选行 + mm_add → 选择位置（1/6，对照 pages/277） ----------
+mm_tap 500 125
+mm_add
+shot r4-w5-position-1of6
+# 期望: row=1 ev_row_select+1；mm_add 后 mm_mode=POSITION pos_sel=1 items=[1,0]
+
+# ---------- w6 放置到位置 1，再添加第 2 项 → 选择位置（2/6，对照 277 页码/焦点） ----------
+mm_tap 300 72
+mm_tap 300 69
+mm_tap 500 125
+mm_add
+shot r4-w6-position-2of6
+# 期望: move 后 LIST items=[1,0] ev_move=1；再 add 后 POSITION pos_sel=2 items=[2,0]
+
+# ---------- w7 放置位置 2 → LIST；打开「从我的菜单显示」 ----------
+mm_tap 300 125
+mm_tap 300 175
+shot r4-w7-settings-on
+# 期望: LIST items=[2,0]；再击后 SETTINGS show=1 ev_settings=1
+
+# ---------- w8 开关翻转（对照 pages/18 双态） ----------
+mm_toggle
+shot r4-w8-settings-off
+# 期望: show=0 ev_toggle=1
+
+# ---------- w9 弹窗 MENU 返回 → LIST；双页签切换 ----------
+mm_tap 527 438
+mm_tab 1
+shot r4-w9-mytab2
+# 期望: LIST；tab=1 ev_tab_switch=1
+
+# ---------- w10 回 tab0，排序入口（mm_pos = LIST「选择位置」行） ----------
+mm_tab 0
+mm_pos
+shot r4-w10-pos-mode
+# 期望: tab=0；POSITION pending=0 pos_sel=1（排序当前选中/首项）
+
+# ---------- w11 移到位置 2（排序）→ LIST ----------
+mm_tap 300 125
+shot r4-w11-after-move
+# 期望: LIST ev_move=2
+
+# ---------- w12 选中槽1 条目并删除（底栏 🗑? 组） ----------
+mm_tap 300 228
+mm_tap 447 456
+shot r4-w12-after-del
+# 期望: list_sel=3；🗑? 后 ev_del=1 items=[1,0]
+
+# ---------- R4-P 性能自检（QEMU 内测量：54 页全量分页渲染 + 内存峰值） ----------
+mm_perf_sweep 5
+mm_perf
+# 期望: MM_PERF 行（page_ms_min/avg/max + vm_hwm_kb）+ MM_PAGE_MS ×54 落串口日志
+
+# 收尾
+mm_state
+quit

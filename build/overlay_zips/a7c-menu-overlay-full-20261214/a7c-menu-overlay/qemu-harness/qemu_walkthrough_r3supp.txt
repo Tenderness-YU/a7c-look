@@ -1,0 +1,17 @@
+# qemu_walkthrough_r3supp.txt — R3 派发守卫补测（fn_close 拒发分支闭环）
+# 背景：evidence/qemu-r3r4 首跑中 `fn_close` 命令行带行尾注释，guest 整行匹配失败
+#       （→unknown），Fn 关闭拒发分支未执行；B10 冷却拒发分支已由 r3q-5 闭环（fn_ret=-4）。
+# 本补测（批1 qemu-r2supp 同口径惯例）用干净命令行复验两分支。
+# 跑法：bash qemu-harness/run_overlay_qemu.sh evidence/qemu-r3supp qemu-harness/qemu_walkthrough_r3supp.txt 6
+
+fn_open
+fn_key enter 900000
+fn_key enter 900100
+fn_state
+shot r3s-1-cooldown-reject
+fn_close
+fn_state
+fn_key enter 900400
+fn_state
+shot r3s-2-fnclosed-reject
+quit
