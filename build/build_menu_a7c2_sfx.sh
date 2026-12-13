@@ -14,14 +14,18 @@
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
-S=${A7CLUT:-$ROOT/../work/a7clut}
+# 默认用仓库内的源码（fw202_src/），保证 clone 后可直接构建；
+# 若仓库内缺失则回退到外部工作树。
+if [ -n "${A7CLUT:-}" ]; then S=$A7CLUT
+elif [ -d "$ROOT/fw202_src/mods/menu_a7c2" ]; then S=$ROOT
+else S=$ROOT/../work/a7clut; fi
 BIN=${ARM_GCC_BIN:-$ROOT/../work/xpack/xpack-arm-none-eabi-gcc-15.2.1-1.1/bin}
-REL_WB=${REL_WB:-../a7c-look/build/menu_sfx}
+REL_WB=${REL_WB:-build/menu_sfx}
 if [ "${TRACE:-0}" = "1" ]; then
-  REL_OUT=${REL_OUT:-../a7c203_payload/MenuA7C2_sfx4t.mod}
+  REL_OUT=${REL_OUT:-artifacts/MenuA7C2_sfx4t.mod}
   EXTRA=-DA7C2_TRACE=1
 else
-  REL_OUT=${REL_OUT:-../a7c203_payload/MenuA7C2_sfx4.mod}
+  REL_OUT=${REL_OUT:-artifacts/MenuA7C2_sfx4.mod}
   EXTRA=
 fi
 
