@@ -767,7 +767,9 @@ uint32_t a7c2_evq_push_hook(void *queue, void *ev) {
             s->pass_id = 0u;
         }
         if (s->in_sub == 2 && !s->visible) {
-            if (id == KEY_MENU_PRESS) s->sub_resume_ms = 1u;
+            /* 从原生子屏幕（如"隐私声明"）返回靠的是「确认」，不只是 MENU。
+             * 两者都当作"该恢复了"的触发：tick 里会再确认一次状态才真正恢复。*/
+            if (id == KEY_MENU_PRESS || id == KEY_ENTER_PRESS) s->sub_resume_ms = 1u;
             return a7c2_orig_evq_push(queue, ev);
         }
         if (s->visible) {
@@ -1550,11 +1552,13 @@ static void a7c2_tick(void *self) {
     if (s->trace_cnt < 20u) a7c2_trace(s, "TIN", mode);
 
     if (!mode || !menu) {
+        /* 菜单已关闭：无条件清掉"让出/等子屏幕"状态。
+         * 否则在插件页点过 mod 后，下次打开菜单仍是让出状态 → 看到原生菜单而不是我们的。*/
+        s->in_sub = 0;
+        s->sub_resume_ms = 0u;
         if (!lookup_live_menu(s)) {
             s->hidden_menu = 0u;
             s->classic_bypass = 0;
-            s->in_sub = 0;
-            s->sub_resume_ms = 0u;
             s->focus_col = 1;
         }
         a7c2_set_visible(s, 0u, 0);
@@ -1574,11 +1578,26 @@ static void a7c2_tick(void *self) {
                 s->in_sub = 0;
                 s->last_row = 0u;
             } else {
-                /* Full Sony sub-screen (Bluetooth, Smartphone, Format, etc.) -> restore old menu & hide cleanly! */
-                s->in_sub = 2;
-                s->sub_resume_ms = 0u;
-                a7c2_set_visible(s, 0u, 0);
-                return;
+                /* 只有"真的打开了原生子屏幕"才让出。插件页(tab7)的行是 mod 行，
+                 * 点完并不开子屏幕 —— 若在此让出，就会看到原生菜单（用户反馈的"点进去回到原菜单"）。*/
+                uint32_t root_chk = rd32(menu, 0x186acu);
+                unsigned tchk = 0u;
+                int is_mods = 0;
+                if (root_chk &&
+                    ((int (*)(uint32_t, unsigned *))(MT_NODE_SEL_INDEX))(root_chk, &tchk) == 1 &&
+                    tchk == 7u) {
+                    is_mods = 1;
+                }
+                if (is_mods) {
+                    s->in_sub = 0;      /* 留在我们自己的菜单里 */
+                    s->last_row = 0u;
+                    a7c2_hide_old_menu(s, menu, 1);
+                } else {
+                    s->in_sub = 2;
+                    s->sub_resume_ms = 0u;
+                    a7c2_set_visible(s, 0u, 0);
+                    return;
+                }
             }
         } else {
             a7c2_hide_old_menu(s, menu, 1);
