@@ -1546,6 +1546,13 @@ static void a7c2_tick(void *self) {
     }
     bk_tick(s, now);   /* 对焦包围：在菜单 tick 里跑（与 look203 同环境） */
 
+    /* 原生全屏页（隐私声明等）关闭后，原生 UI 会把菜单重新显示并可能把我们的图层压下去：
+     * 这里周期性重新置顶 + 重新激活，保证"退出后回到我们的菜单"。*/
+    if (s->visible && s->in_sub == 0 && s->layer && (s->last_tick_ms % 512u) < 8u) {
+        ((unary_fn)FN_LAYER_MOVE_LAST)(s->layer);
+        ((bool_fn)FN_LAYER_SET_ACTIVE)(s->layer, 1);
+    }
+
 
     uint32_t menu = 0u;
     uint32_t mode = detect_menu_mode(s, &menu);
@@ -1554,6 +1561,7 @@ static void a7c2_tick(void *self) {
     if (!mode || !menu) {
         /* 菜单已关闭：无条件清掉"让出/等子屏幕"状态。
          * 否则在插件页点过 mod 后，下次打开菜单仍是让出状态 → 看到原生菜单而不是我们的。*/
+        a7c2_trace_ev(s, "M0", (unsigned)(mode * 100u + (menu ? 1u : 0u)));
         s->in_sub = 0;
         s->sub_resume_ms = 0u;
         if (!lookup_live_menu(s)) {
@@ -1604,6 +1612,7 @@ static void a7c2_tick(void *self) {
             return;
         }
     } else if (s->in_sub == 2) {
+        a7c2_trace_ev(s, "S2", (unsigned)(mode * 10u + s->sub_resume_ms));
         if (mode == 2u) {
             s->in_sub = 0;
             s->sub_resume_ms = 0u;
@@ -1611,11 +1620,18 @@ static void a7c2_tick(void *self) {
             s->sub_resume_ms = now + 150u;
             return;
         } else if (s->sub_resume_ms > 1u && (int32_t)(now - s->sub_resume_ms) >= 0) {
+            a7c2_trace_ev(s, "RES", mode);
             s->in_sub = 0;
             s->sub_resume_ms = 0u;
         } else {
-            a7c2_set_visible(s, 0u, 0);
-            return;
+            if ((int32_t)(now - s->sub_enter_ms) > 3000) {
+                a7c2_trace_ev(s, "RESTO", mode);
+                s->in_sub = 0;      /* 超时兜底：不让"让出"变成永久 */
+                s->sub_resume_ms = 0u;
+            } else {
+                a7c2_set_visible(s, 0u, 0);
+                return;
+            }
         }
     }
 
