@@ -24,7 +24,17 @@ sys.path.insert(0, os.path.join(HERE, "..", "deps"))
 
 import a7c_compat  # noqa: E402
 
-PAY = os.path.join(HERE, "..", "..", "work", "a7c203_payload")
+ART = os.path.join(HERE, "..", "artifacts")          # 仓库内的正式产物
+PAY = os.path.join(HERE, "..", "..", "work", "a7c203_payload")  # 兼容旧路径
+
+
+def resolve_payload(name):
+    """优先用仓库 artifacts/ 的产物，避免"编了新的却装旧的"。"""
+    for base in (ART, PAY):
+        p = os.path.join(base, name)
+        if os.path.exists(p):
+            return p
+    return os.path.join(PAY, name)
 TMP = "/tmp/jiritsu"
 
 # (本地文件名, 相机目标路径, 是否需要 chmod 700)
@@ -75,7 +85,7 @@ def stage_files(cam, j):
         elif local.startswith("../"):
             src = os.path.normpath(os.path.join(HERE, local))
         else:
-            src = os.path.join(PAY, local)
+            src = resolve_payload(local)
         data = open(src, "rb").read()
         tmp = TMP + "/_up_" + local
         st, _ = j.write_file(tmp, data)

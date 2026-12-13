@@ -258,6 +258,7 @@ struct a7c2_state {
     uint32_t bk_ph;         /* 0..3 相位 */
     uint32_t bk_n;          /* 已拍张数 */
     uint32_t bk_due;        /* 下一步时间点 */
+    uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
 };
 
 _Static_assert(sizeof(struct a7c2_state) <= 81920u, "a7c2_state fits --bss 81920");
@@ -606,7 +607,7 @@ static void sfx_refresh(volatile struct a7c2_state *s)
 static void a7c2_trace_ev(volatile struct a7c2_state *s, const char *tag, unsigned v)
 {
 #if A7C2_TRACE
-    if (!s || s->trace_ev >= 400u) return;
+    if (!s || s->trace_ev >= 3000u) return;
     s->trace_ev++;
     a7c2_trace_raw(tag, v);
 #else
@@ -1541,6 +1542,14 @@ static void a7c2_tick(void *self) {
     if ((now - s->last_tick_ms) < 8u) return;
     s->last_tick_ms = now;
 
+    {
+        uint32_t sec = now / 1000u;
+        if (sec != s->hb_sec) {
+            unsigned mhb = detect_menu_mode(s, 0);
+            s->hb_sec = sec;
+            a7c2_trace_ev(s, "HB", (unsigned)(mhb * 1000u + (unsigned)s->in_sub * 100u + (unsigned)(s->visible ? 1u : 0u)));
+        }
+    }
     if (s->bkt_n == 0u && s->bkt_step == 0u) {   /* 首次运行：默认 3 张 / 步进 5 / 间隔1.5s / 倒计时3s */
         s->bkt_n = 5u; s->bkt_step = 5u; s->bkt_wait = 1500u; s->bkt_delay = 3000u;
     }

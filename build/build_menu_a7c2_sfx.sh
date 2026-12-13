@@ -74,3 +74,9 @@ _, _, flags, _, code, _, bss, on, off, nh = struct.unpack_from("<III32s6I", d, 0
 assert flags & 0x8, "flags 少了 AUTO_ON(0x8)：核心不会调 a7c2_life"
 print("flags=0x%x code=%d bss=%d on=0x%x hooks=%d  OK" % (flags, code, bss, on, nh))
 PY
+
+# 同步到部署目录（tools/deploy_their_stack.py 从这里取文件）
+DEPLOY_PAY=${DEPLOY_PAY:-$ROOT/../work/a7c203_payload}
+if [ -d "$DEPLOY_PAY" ]; then
+  cp "$REL_OUT" "$DEPLOY_PAY/$(basename "$REL_OUT")" && echo "synced -> $DEPLOY_PAY/$(basename "$REL_OUT")"
+fi
