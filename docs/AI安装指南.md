@@ -72,14 +72,26 @@
 
 > 来源：https://github.com/yyffqq261020-yu/sony-a7c-fw203-adapter （`artifacts/SHA256SUMS.txt`）
 
-### 1.2 USB 工具链
+### 1.2 USB 工具链（a7c_compat，位于 `deps/`）
 
-```bash
-python tools/a7c_compat.py            # 或直接用现有脚本：能 cat /version.txt 即通
-```
+`a7c_compat` 是**模块**不是脚本：`deps/a7c_compat.py`（依赖 `deps/Sony-PMCA-RE-master/`、`deps/cam.py`、`deps/jiritsu_lib.py`、`deps/payload/libJit_exec.so`，都在库里）。
 
-`tools/*.py` 的 import 约定：`sys.path` 里加 `deps/`（Sony-PMCA-RE 依赖）与 `tools/`（`a7c_compat`）。
-`a7c_compat.install()` 连上后：`cam.sh(cmd)` 跑相机 shell、`cam.C().read_file(path)` 读（限 `/tmp/jiritsu` 前缀、单次 ≤32KB）。
+冒烟测试：
+
+    python -c "import sys; sys.path.insert(0,'deps'); import a7c_compat; cam=a7c_compat.install(); print(cam.sh('cat /version.txt'))"
+
+应输出 `(0, '39119_08.2026013101')`（可能带尾部换行）。
+
+* 我们的脚本（`tools/install_sd_boot.py` / `tools/prepare_sd.py`）内部已把 `deps/` 加进 `sys.path`，直接 `python tools/install_sd_boot.py status` 即可。
+* `cam.sh(cmd)` 跑相机 shell；`cam.C().read_file(path)` 读文件：**只限 `/tmp/jiritsu` 前缀、单次 ≤32KB（正好 32768 会失败，用 16384 分片）**。
+* 写入方式：`cam.C().write_file('/tmp/jiritsu/xx', data)` → `sh('cp /tmp/jiritsu/xx <目标>; chmod ...')`。
+
+### 1.3 若通道连不上（新机器从零准备）
+
+1. `pip install pyusb libusb-package`（Python 3）
+2. 相机开机到拍摄界面，USB 连接模式设为 **大容量存储 (MSC)**（不是「电脑遥控」）
+3. Windows 用 **Zadig** 给相机的批量接口装 libusb/WinUSB 驱动（换 USB 口 / 重装系统后要重做）
+4. 再跑 §1.2 的冒烟测试；连不上时先拔插 USB 线，等 30 秒重试，**不要反复刷**
 
 ---
 
