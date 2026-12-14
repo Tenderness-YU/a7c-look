@@ -18,7 +18,7 @@
 ```
 
 * **机身**（持久）：`/setting/a7c_boot/` 6 个文件 + `/etc/ld.so.preload` 一行
-* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`5 + `ZVC/`2 + `SOUNDS/`2
+* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`6 + `ZVC/`2 + `SOUNDS/`2
 
 ### 机身上的 6 件（来自社区 v0.5.0 `payloads/boot_shell/`）
 
@@ -31,7 +31,7 @@
 | `mlv2.req` | 1204 | 644 |
 | `zvc_fl4.ko` | 14252 | 644 |
 
-### 卡上的 13 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
+### 卡上的 14 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
 
 | 路径 | 说明 |
 |---|---|
@@ -41,12 +41,13 @@
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 社区屏幕校色（SC-001 修正版，a0ba0775…） |
 | `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
+| `mods/MenuTouchFull.mod` | **我的触控**（旧 `MenuTouchFull_auto`，名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控 |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
 | `SOUNDS/SHUTTER1.BIN` | 用户给的社区快门音原文件（26560 B，原样放入） |
 
-> ⚠️ **不要**放 `MenuTouchFull.mod`：它和 `MenuA7C2_sfx4.mod` 抢原生菜单，必须二选一。
+> ⚠️ `MenuTouchFull.mod` 只放**我们这版**（`MenuTouchFull_auto`，名「触控」5104 B `e107e418`）；社区原版（名 `Menu Touch Full`）不要与我们这版同时放。
 > ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
 > 社区原版 mod 集（`MenuTouchFull`+`ShutterSound`+…）备份在 `backups/sd_theirs_20261215/`，可整组换。
 
@@ -128,7 +129,7 @@ python tools/prepare_sd.py H: --verify   # 可选：写前查看
 > 实测 59.6 GB 卡可格成 FAT32 并工作（`TOT=124977152 FATSz=15253 clusters=1952290`）。
 > **不要**用 `Format-Volume`（本环境被安全策略拦；且系统不支持 >32GB FAT32）。
 
-### 3.2 写文件（13 件）
+### 3.2 写文件（14 件）
 
 ```bash
 python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐件 sha256 对比
@@ -161,7 +162,7 @@ python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐�
 ```bash
 cat /proc/uptime                       # 应 20s+（确认是冷启动后）
 grep -c '^zvc' /proc/modules           # = 1
-ls /tmp_bt/mods/*.mod                  # 5 个：AspectCrop LookPicker MenuA7C2 ScreenCal ShutterSound
+ls /tmp_bt/mods/*.mod                  # 6 个：AspectCrop LookPicker MenuA7C2 MenuTouchFull ScreenCal ShutterSound
 ls /tmp_bt/mods/*.log                  # 至少有 look_picker.log / mod_loader.log
 cp /tmp_bt/mlv2/a7c_boot.log /tmp/jiritsu/_bl && cat /tmp/jiritsu/_bl | tail
 ```
@@ -181,7 +182,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 步骤 | 预期 |
 |---|---|
 | 第 7 页页签 | `[1] 插件` `[2] 对焦包围` `[3] 超采`（**没有**快门音页） |
-| `[1] 插件` 行序 | `1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 遮罩选项` |
+| `[1] 插件` 行序 | `1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 触控 / 6 遮罩选项` |
 | 点 `屏幕校色` | 直接进面板、**不闪回**；退出正常 |
 | 点 `遮罩选项`、`滤镜` | 进面板正常；滤镜 18 档为我们那套（FL/FL2/FL3/IN/PT/富士/GR/徕卡/柯达/CineStill） |
 | `[2] 对焦包围` | `张数/步进/间隔/倒计时/开始/返回` 6 行可调 |
@@ -193,13 +194,14 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 ## 6. 已知限制 / 设计说明（不要当成 bug 乱改）
 
 1. **插件行序 = 按“名称字节序”排序**（不是加载序！）。
-   - 例：汉化后 `A7C II 菜单`(0x41) → `屏幕校色`(0xE5…) → `快门音效`(0xE5…) → `滤镜`(0xE6…) → `遮罩选项`(0xE9…)。
+   - 例：现在 6 个：`A7C II 菜单`(0x41) → `屏幕校色`(0xE5…) → `快门音效`(0xE5…) → `滤镜`(0xE6…) → `触控`(0xE8…) → `遮罩选项`(0xE9…)。
    - 我们的菜单里 `A7C2_SC_ROW` 是「屏幕校色」的行号（当前=2）。**任何 mod 改名都会改变行序**，改名后必须重算并重编菜单。
 2. **快门音效的“选择”不持久**：`ShutterSound.mod` 只把档位放内存，`/tmp_bt` 是 tmpfs，每次开机回默认。目前每次开机手动选一下。（改进方向：反汇编 `ShutterSound.mod` 找默认档常量改指向 `ours_shutter`，未做。）
 3. **`/tmp_bt` 是 tmpfs**；`/tmp`、`/setting`、`/etc` 是 vfat 持久分区（重启不清）。
-4. **`/tmp/jiritsu` 是我们的 USB 命令通道**（`cam.sh` 靠它）。**不要整体删它**；清理只管里面我们的暂存文件。
-5. **超采补丁直接写 `/dev/mem`**（数据从老 `hires.c/hireshd.c` 搬来）：`超采 4K` 只改码率位点；`1080 超采` 改 4:2:2/10bit 位点（更激进）。**不确定别乱点**。
-6. 固件自带 `静音拍摄` 等设置是**存在相机设置里**的（`/setting/Backup.bin`）。如果冷启动后设置回退：先查 SD 是否脏（§7），信过“重建卡后即恢复”的经验。
+4. （已修正）最初曾误把 `MenuTouchFull` 移走（“抢菜单”的担心是错的）→ 导致原生菜单触控/FN 触控丢失。已补回 `MenuTouchFull_auto`（名「触控」），它与 `MenuA7C2` 在旧可用版里共存过，实测正常。
+5. **`/tmp/jiritsu` 是我们的 USB 命令通道**（`cam.sh` 靠它）。**不要整体删它**；清理只管里面我们的暂存文件。
+6. **超采补丁直接写 `/dev/mem`**（数据从老 `hires.c/hireshd.c` 搬来）：`超采 4K` 只改码率位点；`1080 超采` 改 4:2:2/10bit 位点（更激进）。**不确定别乱点**。
+7. 固件自带 `静音拍摄` 等设置是**存在相机设置里**的（`/setting/Backup.bin`）。如果冷启动后设置回退：先查 SD 是否脏（§7），信过“重建卡后即恢复”的经验。
 
 ---
 
@@ -253,4 +255,5 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 菜单：行上限 6→7；删快门音虚拟页；加 `[3] 超采` 页（4K/1080 直写 /dev/mem）；页签 3 页 ✓
 * 汉化：`A7C II 菜单` / `遮罩选项`；行序按名称字节序 → `A7C2_SC_ROW=2` ✓（屏幕校色不闪回）
 * 发现并处理：卡被弄脏导致带卡卡死 → 重建卡；`/etc/ld.so.preload` 是 vfat 持久（重启不清）
+* 补回 `MenuTouchFull_auto`（名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控（此前误漏）
 * 遗留：`ShutterSound` 选择不持久（每次开机手动切）；`1080 超采` 未充分实机验证
