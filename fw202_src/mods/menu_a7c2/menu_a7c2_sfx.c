@@ -2263,16 +2263,9 @@ static void a7c2_tick(void *self) {
                         }
                         if (r >= rows) { need_redraw = 1; return; }   /* 第 1 页：不碰不存在的行 */
                     }
+                    /* （已删）曾在 tab7 第 1 页把 r==5 当“返回第1页”吃掉 → 第 6 行触摸失灵
+                     * （4K超采、遮罩选项都中过招）。第 1 页的 6 行都应正常进原生行处理。 */
                     if (tab_sel == 7u) {
-                        if (r == 5u) {
-                            s->vpg = 1u;
-                            sfx_refresh(s);
-                            s->last_mode = 0u;
-                            need_redraw = 1;
-                            s->cooldown_until = now + 80u;
-                            a7c2_draw(s, mode, menu, root, tab_sel, page_sel, pages, row_sel, rows);
-                            return;
-                        }
                         if (r >= rows) { need_redraw = 1; return; }
                     }
                     s->focus_col = 2;
