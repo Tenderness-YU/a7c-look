@@ -18,7 +18,7 @@
 ```
 
 * **机身**（持久）：`/setting/a7c_boot/` 6 个文件 + `/etc/ld.so.preload` 一行
-* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`5 + `ZVC/`2 + `SOUNDS/`1
+* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`5 + `ZVC/`2 + `SOUNDS/`2
 
 ### 机身上的 6 件（来自社区 v0.5.0 `payloads/boot_shell/`）
 
@@ -31,7 +31,7 @@
 | `mlv2.req` | 1204 | 644 |
 | `zvc_fl4.ko` | 14252 | 644 |
 
-### 卡上的 12 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
+### 卡上的 13 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
 
 | 路径 | 说明 |
 |---|---|
@@ -44,6 +44,7 @@
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
+| `SOUNDS/SHUTTER1.BIN` | 用户给的社区快门音原文件（26560 B，原样放入） |
 
 > ⚠️ **不要**放 `MenuTouchFull.mod`：它和 `MenuA7C2_sfx4.mod` 抢原生菜单，必须二选一。
 > ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
@@ -126,7 +127,7 @@ python tools/prepare_sd.py H: --verify   # 可选：写前查看
 > 实测 59.6 GB 卡可格成 FAT32 并工作（`TOT=124977152 FATSz=15253 clusters=1952290`）。
 > **不要**用 `Format-Volume`（本环境被安全策略拦；且系统不支持 >32GB FAT32）。
 
-### 3.2 写文件（12 件）
+### 3.2 写文件（13 件）
 
 ```bash
 python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐件 sha256 对比
@@ -245,7 +246,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 ## 10. 变更日志（2026-12-15 夜）
 
 * 机身 SD-Boot 安装（社区 v0.5.0 boot_shell 6 件 + preload）✓
-* SD 卡：59.6 GB exFAT → FAT32（`fmt_fat32.py`），写 12 件 ✓
+* SD 卡：59.6 GB exFAT → FAT32（`fmt_fat32.py`），写 13 件 ✓
 * 融合：`MenuA7C2` 挂到社区 mlv2 core 上工作（菜单是我们的、能力是他们的）✓
 * 菜单：行上限 6→7；删快门音虚拟页；加 `[3] 超采` 页（4K/1080 直写 /dev/mem）；页签 3 页 ✓
 * 汉化：`A7C II 菜单` / `遮罩选项`；行序按名称字节序 → `A7C2_SC_ROW=2` ✓（屏幕校色不闪回）
