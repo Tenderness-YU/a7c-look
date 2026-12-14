@@ -36,7 +36,7 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23496 B `dd8f072d` |
+| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23400 B `a4059e13`（含第6行触摸修复） |
 | `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 66132）：自带我们 18 档 + 我们的浮层位置 |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 社区屏幕校色（SC-001 修正版，a0ba0775…） |
@@ -216,6 +216,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 冷启动后偶发重启/`mod_loader.log` 只有 1-2 个 `mod_on` | 加载中途异常/卡不稳 | 重建卡；仍复现就逐个移走 mod（二分） |
 | 屏幕校色/遮罩单击闪回 | `A7C2_SC_ROW` 与当前行序不符 | 按 §6.1 改常量、重编 `build/build_menu_a7c2_sfx.sh` → `artifacts/MenuA7C2_sfx4.mod` 写卡 |
 | 4K/1080 超采行“点了没反应/不见了” | 老问题：原生 mod 行超出 6 行上限 | 已改：超采进我们菜单页；**不要**再放 `Hires/HiresHD.mod` |
+| 插件页**第 6 行触摸点不开、按键可以**（4K超采、遮罩选项都中过） | 菜单触摸处理里残留 `if (r == 5u) { vpg=1; return; }` 把第 6 行当“返回”吃掉 | **已修**（`a4059e13`）：删掉该分支，第 1 页 6 行统一走原生行处理 |
 | 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
 | `USB 模式不对：0x0D29 = 未知模式` | 上一会话刚释放 USB（瞬时） | 等 5 秒重试 / 拔插 USB 线 |
 
@@ -256,4 +257,5 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 汉化：`A7C II 菜单` / `遮罩选项`；行序按名称字节序 → `A7C2_SC_ROW=2` ✓（屏幕校色不闪回）
 * 发现并处理：卡被弄脏导致带卡卡死 → 重建卡；`/etc/ld.so.preload` 是 vfat 持久（重启不清）
 * 补回 `MenuTouchFull_auto`（名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控（此前误漏）
+* 菜单触摸修复（`a4059e13`，23400 B）：删 tab7 第 1 页残留的 `r==5 → 返回第1页` 分支（曾让 4K超采/遮罩选项 第 6 行触摸失灵、按键正常）
 * 遗留：`ShutterSound` 选择不持久（每次开机手动切）；`1080 超采` 未充分实机验证
