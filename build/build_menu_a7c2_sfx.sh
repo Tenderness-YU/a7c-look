@@ -54,7 +54,7 @@ fi
 "$LD" --build-id=none -T fw202_src/mlv2/mod_v2.ld "$REL_WB/a.o" "$REL_WB/t.o" -o "$REL_WB/a.elf"
 
 python fw202_src/mlv2/pack_smod.py --elf "$REL_WB/a.elf" \
-  --name "A7C II Menu" --on a7c2_life --off a7c2_life --bss 81920 --auto-on \
+  --name "A7C II 菜单" --on a7c2_life --off a7c2_life --bss 81920 --auto-on \
   --hook "0x0659ffd6:90b583b000af04467960:a7c2_evq_push_trampoline" \
   --reloc-layout fw202_src/mods/menu_touch_full/reference_layout_ilce7c.txt \
   --data-symbol RAIL_TO_TAB \

@@ -95,7 +95,7 @@ def pack_smod(
     if (len(code) % 4) != 0 or not code:
         raise ValueError("Code must be non-empty and 4-byte aligned")
 
-    name_bytes = name.encode("ascii")[:31]
+    name_bytes = name.encode("utf-8")[:31]
     checksum = fnv1a_32(code)
     header = struct.pack(
         SMOD_V1_HEADER_FMT,

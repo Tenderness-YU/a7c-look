@@ -1,0 +1,241 @@
+# AI 安装指南（A7C · FW 2.03 · SD-Boot 融合版）
+
+> 目标读者：**AI 助手 / 有手脚的执行者**。按本文顺序执行，每一步都有「校验点」，不通过就停下照「故障处理」走，**不要跳步、不要一次改多处**。
+>
+> 版本：2026-12-15 夜（实机验证：ILCE-7C 一代 · FW 2.03 · `/version.txt` = `39119_08.2026013101`）
+
+---
+
+## 0. 成品是什么
+
+一套「**机身引导 + SD 卡决定加载谁的插件**」的自启动方案：
+
+```
+/etc/ld.so.preload ──> /setting/a7c_boot/a7c_preload.so
+        (im.elf 加载时) ──> a7c_bootd.elf ──> 挂 SD(FAT32) ──> insmod zvc_fl4.ko
+                                                      └──> mlv2 注入 im.elf
+                                                      └──> 把 SD:/mods/*.mod 载入
+```
+
+* **机身**（持久）：`/setting/a7c_boot/` 6 个文件 + `/etc/ld.so.preload` 一行
+* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`5 + `ZVC/`2 + `SOUNDS/`1
+
+### 机身上的 6 件（来自社区 v0.5.0 `payloads/boot_shell/`）
+
+| 文件 | 大小 | 权限 |
+|---|---|---|
+| `a7c_preload.so` | 4876 | 755 |
+| `a7c_bootd.elf` | 16528 | 755 |
+| `mlv2_guard` | 13412 | 755 |
+| `core.bin` | 13816 | 644 |
+| `mlv2.req` | 1204 | 644 |
+| `zvc_fl4.ko` | 14252 | 644 |
+
+### 卡上的 12 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
+
+| 路径 | 说明 |
+|---|---|
+| `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
+| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23496 B `dd8f072d` |
+| `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 66132）：自带我们 18 档 + 我们的浮层位置 |
+| `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
+| `mods/ScreenCal.mod` | 社区屏幕校色（SC-001 修正版，a0ba0775…） |
+| `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
+| `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
+| `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
+| `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
+
+> ⚠️ **不要**放 `MenuTouchFull.mod`：它和 `MenuA7C2_sfx4.mod` 抢原生菜单，必须二选一。
+> ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
+> 社区原版 mod 集（`MenuTouchFull`+`ShutterSound`+…）备份在 `backups/sd_theirs_20261215/`，可整组换。
+
+---
+
+## 1. 前置条件（缺一不可）
+
+| 条件 | 怎么确认 |
+|---|---|
+| 相机 **ILCE-7C 一代**、屏幕 Ver **2.03** | `cat /version.txt` == `39119_08.2026013101`（**不要**只看内部版本号推断） |
+| Windows + Python 3 | 工具里用 `ctypes`/`msvcrt`（`fmt_fat32.py` 要管理员） |
+| 读卡器 | 只在电脑上动卡；相机运行中**禁止拔卡** |
+| USB 数据线 | 需能连上 `tools/a7c_compat.py` 的 jiritsu 通道（见 §2.1） |
+| **SD 卡是 FAT32** | 相机自己格式化是 exFAT ≠ 可用（见 §3） |
+
+### 1.1 校验社区原始包（装之前）
+
+我们**原样使用**社区 v0.5.0 FW2.03 的引导件（`payloads/boot_shell/`）与 `core.bin/mlv2.*`、ScreenCal、ShutterSound——校验身份：
+
+* ZIP `A7C-v0.5.0-FW2.03-Runtime-SC001-Candidate.zip` sha256 = `c8ba804939e3f3f129a6076841d3126a780c734020ee249b747ee8a17f12ab42`
+* 包内 `MANIFEST.sha256` 16/16 通过
+* `ScreenCal.mod` sha256 = `a0ba0775114c5fb183d748015bf546b7361d10b8ea8a3b1d4766e44e003534e6`（**不是**故障版 `01778826…`）
+* 引导件内版本串 = `39119_08.2026013101`（与机身一致）
+
+> 来源：https://github.com/yyffqq261020-yu/sony-a7c-fw203-adapter （`artifacts/SHA256SUMS.txt`）
+
+### 1.2 USB 工具链
+
+```bash
+python tools/a7c_compat.py            # 或直接用现有脚本：能 cat /version.txt 即通
+```
+
+`tools/*.py` 的 import 约定：`sys.path` 里加 `deps/`（Sony-PMCA-RE 依赖）与 `tools/`（`a7c_compat`）。
+`a7c_compat.install()` 连上后：`cam.sh(cmd)` 跑相机 shell、`cam.C().read_file(path)` 读（限 `/tmp/jiritsu` 前缀、单次 ≤32KB）。
+
+---
+
+## 2. 机身安装（6 件 + preload）
+
+```bash
+python tools/install_sd_boot.py status     # 先看：version / 现有 bootdir / preload / zvc 模块数
+python tools/install_sd_boot.py install    # 校验版本 → 写 6 件 → 逐件回读 → 写 preload → 清 boot.guard
+```
+
+**校验点**：输出里 6 个文件都 `OK`、`preload` 回读等于 `/setting/a7c_boot/a7c_preload.so`，末尾打印 "done"。
+
+手工等价（不想用脚本时）：
+```
+mkdir -p /setting/a7c_boot
+# 逐个上传到 /tmp/jiritsu/xx 后：cp xx /setting/a7c_boot/<name>; chmod 755|644 <name>
+# /etc/ld.so.preload 内容为一行： /setting/a7c_boot/a7c_preload.so
+# 最后 rm -f /setting/a7c_boot/boot.guard /setting/a7c_boot/disable
+```
+
+---
+
+## 3. SD 卡准备（**必须是 FAT32**）
+
+### 3.1 先把卡格成 FAT32（>32GB 卡 Windows 图形界面格不了）
+
+```bash
+python tools/fmt_fat32.py H:        # 清理生成 BPB/FSInfo/双 FAT（32KB 簇）。会清空卡！
+python tools/prepare_sd.py H: --verify   # 可选：写前查看
+```
+
+> 实测 59.6 GB 卡可格成 FAT32 并工作（`TOT=124977152 FATSz=15253 clusters=1952290`）。
+> **不要**用 `Format-Volume`（本环境被安全策略拦；且系统不支持 >32GB FAT32）。
+
+### 3.2 写文件（12 件）
+
+```bash
+python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐件 sha256 对比
+```
+
+写后**务必**：`Write-VolumeCache`/安全弹出（Windows 资源管理器"弹出"），**不要在写完立刻热拔**。
+
+### 3.3 （可选）换回社区原版 mod 集
+
+把 `backups/sd_theirs_20261215/` 的 5 个文件（`MenuTouchFull/LookPicker(社区版)/ScreenCal/ShutterSound/AspectCrop`）拷到卡 `mods/`，删掉我们的 `MenuA7C2_sfx4.mod/LookPicker.mod`（我们的）即可。
+
+---
+
+## 4. 冷启动（顺序不能错）
+
+1. **关机**（用电源开关；等关机完成）
+2. **拔掉 USB 线**
+3. **取电池，等 30 秒**（清 RAM 残余）
+4. **SD 卡插回相机**
+5. 装电池开机 → **等 20–30 秒** 再按 MENU（早了看不到 Mods）
+
+> 蓝牙：setup 由 `im.elf` 触发，**不强制**开蓝牙；但官方口径是“开机前确认蓝牙开着”，保险起见开着也行。
+
+---
+
+## 5. 验收清单（能连 USB 时逐项跑）
+
+连上后检查（用 `cam.sh`）：
+
+```bash
+cat /proc/uptime                       # 应 20s+（确认是冷启动后）
+grep -c '^zvc' /proc/modules           # = 1
+ls /tmp_bt/mods/*.mod                  # 5 个：AspectCrop LookPicker MenuA7C2 ScreenCal ShutterSound
+ls /tmp_bt/mods/*.log                  # 至少有 look_picker.log / mod_loader.log
+cp /tmp_bt/mlv2/a7c_boot.log /tmp/jiritsu/_bl && cat /tmp/jiritsu/_bl | tail
+```
+
+**`/tmp_bt/mlv2/a7c_boot.log` 必须看到**：
+```
+GUARD_ARMED strike=1
+ZVC_INSMOD rc=0
+MLV2_RESULT=0 changed=1
+A7C_BOOT_OK mode=plan_a_plus staged=28432
+```
+
+`/tmp_bt/mods/mod_loader.log` 应有 `mod_on …`（≥5 行）——**如果只有 1-2 个 mod_on，说明加载中途出事，记档继续查**。
+
+**屏幕验收（按顺序，任一步异常即停）**：
+
+| 步骤 | 预期 |
+|---|---|
+| 第 7 页页签 | `[1] 插件` `[2] 对焦包围` `[3] 超采`（**没有**快门音页） |
+| `[1] 插件` 行序 | `1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 遮罩选项` |
+| 点 `屏幕校色` | 直接进面板、**不闪回**；退出正常 |
+| 点 `遮罩选项`、`滤镜` | 进面板正常；滤镜 18 档为我们那套（FL/FL2/FL3/IN/PT/富士/GR/徕卡/柯达/CineStill） |
+| `[2] 对焦包围` | `张数/步进/间隔/倒计时/开始/返回` 6 行可调 |
+| `[3] 超采` | `超采 4K (ON/OFF)` `1080 超采 (ON/OFF)` `返回`；可选中可切 |
+| 快门音效（社区页） | 能选 `ours_shutter` / `SHUTTER1`，按快门有声 |
+
+---
+
+## 6. 已知限制 / 设计说明（不要当成 bug 乱改）
+
+1. **插件行序 = 按“名称字节序”排序**（不是加载序！）。
+   - 例：汉化后 `A7C II 菜单`(0x41) → `屏幕校色`(0xE5…) → `快门音效`(0xE5…) → `滤镜`(0xE6…) → `遮罩选项`(0xE9…)。
+   - 我们的菜单里 `A7C2_SC_ROW` 是「屏幕校色」的行号（当前=2）。**任何 mod 改名都会改变行序**，改名后必须重算并重编菜单。
+2. **快门音效的“选择”不持久**：`ShutterSound.mod` 只把档位放内存，`/tmp_bt` 是 tmpfs，每次开机回默认。目前每次开机手动选一下。（改进方向：反汇编 `ShutterSound.mod` 找默认档常量改指向 `ours_shutter`，未做。）
+3. **`/tmp_bt` 是 tmpfs**；`/tmp`、`/setting`、`/etc` 是 vfat 持久分区（重启不清）。
+4. **`/tmp/jiritsu` 是我们的 USB 命令通道**（`cam.sh` 靠它）。**不要整体删它**；清理只管里面我们的暂存文件。
+5. **超采补丁直接写 `/dev/mem`**（数据从老 `hires.c/hireshd.c` 搬来）：`超采 4K` 只改码率位点；`1080 超采` 改 4:2:2/10bit 位点（更激进）。**不确定别乱点**。
+6. 固件自带 `静音拍摄` 等设置是**存在相机设置里**的（`/setting/Backup.bin`）。如果冷启动后设置回退：先查 SD 是否脏（§7），信过“重建卡后即恢复”的经验。
+
+---
+
+## 7. 故障处理（按现象查）
+
+| 现象 | 原因 | 解法 |
+|---|---|---|
+| 没有 Mods / 日志 `NO_SD_CARD` 或 `ABORT_SD_A7C_OFF` | 卡不是 FAT32、没插好、或有 `A7C_OFF` 文件 | 确认 FAT32（§3）、重插、删卡根 `A7C_OFF`（若存在） |
+| 日志 `TRIPPED_BOOT_GUARD` / `GUARD_ARMED` 后不再尝试 | 失败过 3 次，guard 锁死 | `rm /setting/a7c_boot/boot.guard`（install 脚本会清） |
+| **插卡开机卡死/任何操作无效**，只能拔电池；再开日志 `NO_SD_CARD` | **SD FAT 被弄脏**（相机运行中拔卡/断电导致） | 卡插读卡器 → 备份 → `python tools/prepare_sd.py H: --format` → 弹卡再试 |
+| 冷启动后某个设置“自己变回去” | 多半还是卡脏导致设置没写盘 | 同上：重建卡；再不行先卸载引导壳（§8）排除 |
+| 冷启动后偶发重启/`mod_loader.log` 只有 1-2 个 `mod_on` | 加载中途异常/卡不稳 | 重建卡；仍复现就逐个移走 mod（二分） |
+| 屏幕校色/遮罩单击闪回 | `A7C2_SC_ROW` 与当前行序不符 | 按 §6.1 改常量、重编 `build/build_menu_a7c2_sfx.sh` → `artifacts/MenuA7C2_sfx4.mod` 写卡 |
+| 4K/1080 超采行“点了没反应/不见了” | 老问题：原生 mod 行超出 6 行上限 | 已改：超采进我们菜单页；**不要**再放 `Hires/HiresHD.mod` |
+| 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
+
+---
+
+## 8. 回退 / 卸载
+
+| 目的 | 做法 |
+|---|---|
+| 临时停用（保留安装） | SD 根目录建 0 字节 `A7C_OFF`，重启 |
+| 卸掉机身引导（回原厂） | `python tools/install_sd_boot.py uninstall`（备份 `a7c_boot`→`/tmp/jiritsu/a7c_boot.bak`，preload 清空）或 `bash build/rollback_sdboot.sh` |
+| 切回社区原版插件 | 卡 `/mods/` 换 `backups/sd_theirs_20261215/` 那 5 个，去掉我们两个（+名字不同的） |
+| 只清残留 | 删 `/etc/ld.so.preload`（或确认其无内容）、`/tmp/jiritsu` 临时文件；别动 `/setting/Backup.bin` |
+
+---
+
+## 9. 给 AI 的硬规矩（血泪教训，必须遵守）
+
+1. **SD 卡必须 FAT32**；exFAT 时 `mount -t vfat` 会 I/O error，bootd 必定 `NO_SD_CARD`。文档没写这条（社区反而写“不要格式化 SD 卡”）——这是实测结论。
+2. **禁止在相机运行中拔卡/拔电池**：会弄脏 FAT → 下次**带卡开机直接卡死**。改完卡一定「安全弹出」；相机里拔卡前先关机。
+3. **卡出问题别修细节，直接重建**：`backup → fmt_fat32 → prepare_sd → verify`（今晚已两次证明有效）。
+4. **不要让相机跑重 IO**：`cmp`/`md5sum` 两个 1.2 MB 文件会把相机弄挂（看门狗重启）。读大文件用 `dd bs=32768` 分片 + 读 `/tmp/jiritsu`。
+5. **别用无法确认签名的内部符号**：曾用 `GEN_Label::getText()` 做动态行识别 → 一进第 7 页直接崩溃重启。行序改用常量（`A7C2_SC_ROW`），已回滚。
+6. **菜单绘制的分支要同步改**：新增/删除虚拟页时，`ui_page` 入口 `if (pg == …)`、`/n` 页码、`vpg_cycle` 列表、触摸/按键两路都要一起改（曾漏改 `pg>3→1` 的钳制导致第 4 页被夹回第 1 页）。
+7. **每次只验证一个变量**：改 mod 一次 → 写卡 → 冷启动 → 看日志 → 屏幕手测；不通过就回滚再试。
+8. **`/tmp/jiritsu` 是工具命脉**，清理时别连根删（我们曾 `rm -rf` 到一半通道自己没了）。
+9. 用户设置（`/setting/Backup.bin`、`Backup.bak`）**只读别碰**。
+10. 文档没写的**以实测日志为准**（`/tmp_bt/mlv2/a7c_boot.log`、`/tmp_bt/mods/mod_loader.log`）。
+
+---
+
+## 10. 变更日志（2026-12-15 夜）
+
+* 机身 SD-Boot 安装（社区 v0.5.0 boot_shell 6 件 + preload）✓
+* SD 卡：59.6 GB exFAT → FAT32（`fmt_fat32.py`），写 12 件 ✓
+* 融合：`MenuA7C2` 挂到社区 mlv2 core 上工作（菜单是我们的、能力是他们的）✓
+* 菜单：行上限 6→7；删快门音虚拟页；加 `[3] 超采` 页（4K/1080 直写 /dev/mem）；页签 3 页 ✓
+* 汉化：`A7C II 菜单` / `遮罩选项`；行序按名称字节序 → `A7C2_SC_ROW=2` ✓（屏幕校色不闪回）
+* 发现并处理：卡被弄脏导致带卡卡死 → 重建卡；`/etc/ld.so.preload` 是 vfat 持久（重启不清）
+* 遗留：`ShutterSound` 选择不持久（每次开机手动切）；`1080 超采` 未充分实机验证

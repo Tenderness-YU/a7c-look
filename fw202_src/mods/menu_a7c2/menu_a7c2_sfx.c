@@ -18,9 +18,11 @@
 
 #define A7C2_MAX_TABS    7
 #define A7C2_PAGE_ROWS   7
-#define A7C2_SET_ROWS    6
+#define A7C2_SET_ROWS    7
 /* 插件页(mods)里「屏幕校色」的行号（1 基）。装的 mod 顺序变化时要改这里。
- * 2026-12-13 用户确认：屏幕校色在插件页第 2 行。*/
+ * 2026-12-15 确认：插件行按「名称字节序」排序（不是加载序！）。
+ * 汉化后 5 行序：1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 遮罩选项
+ * 任一 mod 改名都会改变行序，改名后必须重算这里。*/
 #define A7C2_SC_ROW      2u
 #define A7C2_ICON_PRIMS  6
 #define A7C2_PANEL_BYTES 0x200u
@@ -59,6 +61,7 @@
 #define FN_LABEL_SET_TEXT   (LIBOBJ_REF_BASE + 0x0011556fu)
 #define FN_LABEL_SET_RESID  (LIBOBJ_REF_BASE + 0x001163a5u)
 #define FN_LABEL_GET_RESID  (LIBOBJ_REF_BASE + 0x00115553u)
+#define FN_LABEL_GET_TEXT   (LIBOBJ_REF_BASE + 0x00115553u)  /* GEN_Label::getText() */
 #define FN_LABEL_SET_HALIGN (LIBOBJ_REF_BASE + 0x001155ddu)
 #define FN_LABEL_SET_VALIGN (LIBOBJ_REF_BASE + 0x0011572bu)
 #define FN_LABEL_SET_FONT   (LIBOBJ_REF_BASE + 0x0011564fu)
@@ -142,9 +145,9 @@ enum {
     LBL_BOT_CLOSE = 3,       /* Bottom-right: "\u5173\u95ed\u83dc\u5355" */
     LBL_PNUM0 = 4,           /* 4..10  (7 badge numbers "1".."14") */
     LBL_PAGE0 = 11,          /* 11..17 (7 real Sony group names) */
-    LBL_ROW_NAME0 = 18,      /* 18..23 (6 setting/option names) */
-    LBL_ROW_VAL0 = 24,       /* 24..29 (6 setting values / active mark) */
-    A7C2_NUM_LABELS = 30
+    LBL_ROW_NAME0 = 18,      /* 18..24 (7 setting/option names) */
+    LBL_ROW_VAL0 = 25,       /* 25..31 (7 setting values / active mark) */
+    A7C2_NUM_LABELS = 32
 };
 
 #define HIT_NONE        -1
@@ -259,6 +262,7 @@ struct a7c2_state {
     uint32_t bk_n;          /* 已拍张数 */
     uint32_t bk_due;        /* 下一步时间点 */
     uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
+    uint32_t sc_row;        /* 插件页里「屏幕校色」的行号（1 基，运行时按行名文本识别；0=没找到） */
 };
 
 _Static_assert(sizeof(struct a7c2_state) <= 81920u, "a7c2_state fits --bss 81920");
@@ -836,6 +840,13 @@ static void init_label(void *buf, uint32_t layer_id, uint32_t halign) {
     ((layer_id_fn)FN_WIDGET_SET_LAYER)(buf, &layer_id);
 }
 
+/* 行号常量（2026-12-15：运行时 getText 识别会崩，已撤回；行序变化时改这里） */
+static uint32_t find_sc_row(uint32_t menu, uint32_t rows)
+{
+    (void)menu; (void)rows;
+    return A7C2_SC_ROW;
+}
+
 static void set_label_from_src(void *dst_lbl, void *src_lbl) {
     uint32_t rid = ((get_u32_fn)FN_LABEL_GET_RESID)(src_lbl);
     if (rid != 0xffffffffu && rid != 0u) {
@@ -949,6 +960,101 @@ static void u_sec(char *d, uint32_t ms)
     d[n] = 0;
 }
 
+
+/* ================= 超采（4K 150M / 1080 10bit 4:2:2） =================
+ * 直接从我们原来的 hires.c / hireshd.c 搬过来的补丁字节与位点；
+ * 走 /dev/mem 读写，不需要第三方 mod。*/
+static const unsigned char HR_W100[20] = { 0x68,0x20,0x17,0x00,0x07,0x00,0x00,0x00,0xAE,0x2F,0x00,0x00,0x05,0x00,0x00,0x00,0x74,0x19,0x03,0x00 };
+static const unsigned char HR_W150[20] = { 0x9C,0xB0,0x22,0x00,0x07,0x00,0x00,0x00,0x85,0x47,0x00,0x00,0x05,0x00,0x00,0x00,0x2E,0xA6,0x04,0x00 };
+static const unsigned char HR_S_AIC1[6] = { 0x04,0x22,0x12,0x92,0x03,0x32 };
+static const unsigned char HR_P_AIC1[6] = { 0x06,0x22,0x12,0x92,0x01,0x32 };
+static const unsigned char HR_S_AIC2[6] = { 0x04,0x22,0x24,0x92,0x03,0x32 };
+static const unsigned char HR_P_AIC2[6] = { 0x06,0x22,0x24,0x92,0x01,0x32 };
+static const unsigned char HR_S_APL0[8] = { 0x01,0x3B,0x04,0x2B,0x1A,0xD8,0xE5,0x4B };
+static const unsigned char HR_P_APL0[8] = { 0x00,0x2B,0x1B,0xD0,0x01,0x23,0x17,0xE0 };
+static const unsigned char HR_S_IMOLA[26] = { 0x84,0xF8,0x20,0x60,0x84,0xF8,0x21,0x60,0xE3,0x61,0x02,0x23,0x84,0xF8,0x22,0x60,0x84,0xF8,0x23,0x30,0xD5,0xF8,0xB0,0x77,0x00,0x2F };
+static const unsigned char HR_P_IMOLA[26] = { 0x26,0x62,0xD5,0xF8,0xB0,0x77,0x00,0x2F,0x08,0xBF,0x5B,0x00,0xE3,0x61,0x02,0x23,0x84,0xF8,0x23,0x30,0x00,0x2F,0x00,0xBF,0x00,0xBF };
+static const unsigned char HR_S_MP4[42] = { 0xB9,0xF8,0x04,0x30,0xA0,0xF8,0xEA,0x36,0x07,0xF0,0x08,0xF9,0xB9,0xF8,0x08,0x90,0xA0,0xF8,0xEC,0x96,0x07,0xF0,0x02,0xF9,0x00,0x23,0x80,0xF8,0xE8,0x36,0x07,0xF0,0xFD,0xF8,0xB0,0xF8,0xEA,0x86,0x07,0xF0,0xF9,0xF8 };
+static const unsigned char HR_P_MP4[42] = { 0xB9,0xF8,0x04,0x30,0xB9,0xF8,0x08,0x90,0xB3,0xF5,0x70,0x6F,0x04,0xBF,0x40,0xF2,0x80,0x73,0x40,0xF2,0x38,0x49,0xA0,0xF8,0xEA,0x36,0xA0,0xF8,0xEC,0x96,0x98,0x46,0x00,0x23,0x80,0xF8,0xE8,0x36,0x00,0xBF,0x00,0xBF };
+static const unsigned char HR_S_PROF[6] = { 0x64,0x33,0x01,0x00,0x05,0x07 };
+static const unsigned char HR_P_PROF[6] = { 0x7A,0x33,0x02,0x01,0x04,0x06 };
+
+#define HR_PA_AIC1    0x03971D16u
+#define HR_PA_AIC2    0x03971E30u
+#define HR_PA_APL0    0x0393C3AAu
+#define HR_PA_IMOLA   0x03A11488u
+#define HR_PA_MP4     0x0395F700u
+#define HR_PA_PROF    0x03EA59CDu
+#define HR_PA_RATE    0x03EA59E0u
+
+static int hr_rd(uint32_t pa, unsigned char *buf, uint32_t n)
+{
+    long f = sc3(5, (long)"/dev/mem", 0, 0);
+    uint32_t done = 0;
+    if (f < 0) return -1;
+    if (sc3(19, f, (long)pa, 0) < 0) { sc3(6, f, 0, 0); return -2; }
+    while (done < n) {
+        long r = sc3(3, f, (long)(buf + done), (long)(n - done));
+        if (r <= 0) { sc3(6, f, 0, 0); return -3; }
+        done += (uint32_t)r;
+    }
+    sc3(6, f, 0, 0);
+    return 0;
+}
+static int hr_wr(uint32_t pa, const unsigned char *buf, uint32_t n)
+{
+    long f = sc3(5, (long)"/dev/mem", 1, 0);
+    uint32_t done = 0;
+    if (f < 0) return -1;
+    if (sc3(19, f, (long)pa, 0) < 0) { sc3(6, f, 0, 0); return -2; }
+    while (done < n) {
+        long r = sc3(4, f, (long)(buf + done), (long)(n - done));
+        if (r <= 0) { sc3(6, f, 0, 0); return -3; }
+        done += (uint32_t)r;
+    }
+    sc3(6, f, 0, 0);
+    return 0;
+}
+static int hr_eq(const unsigned char *a, const unsigned char *b, uint32_t n)
+{
+    uint32_t i; for (i = 0; i < n; i++) if (a[i] != b[i]) return 0; return 1;
+}
+static int hr_state_4k(void)
+{
+    unsigned char b[20];
+    if (hr_rd(HR_PA_RATE, b, 20) != 0) return -1;
+    if (hr_eq(b, HR_W150, 20)) return 1;
+    if (hr_eq(b, HR_W100, 20)) return 0;
+    return -1;
+}
+static int hr_state_hd(void)
+{
+    unsigned char b[6];
+    if (hr_rd(HR_PA_PROF, b, 6) != 0) return -1;
+    if (hr_eq(b, HR_P_PROF, 6)) return 1;
+    if (hr_eq(b, HR_S_PROF, 6)) return 0;
+    return -1;
+}
+static void hr_apply_4k(int on)
+{
+    (void)hr_wr(HR_PA_AIC1,  HR_S_AIC1, 6);
+    (void)hr_wr(HR_PA_AIC2,  HR_S_AIC2, 6);
+    (void)hr_wr(HR_PA_APL0,  HR_S_APL0, 8);
+    (void)hr_wr(HR_PA_IMOLA, HR_S_IMOLA, 26);
+    (void)hr_wr(HR_PA_MP4,   HR_S_MP4, 42);
+    (void)hr_wr(HR_PA_PROF,  HR_S_PROF, 6);
+    (void)hr_wr(HR_PA_RATE,  on ? HR_W150 : HR_W100, 20);
+}
+static void hr_apply_hd(int on)
+{
+    (void)hr_wr(HR_PA_AIC1,  on ? HR_P_AIC1 : HR_S_AIC1, 6);
+    (void)hr_wr(HR_PA_AIC2,  on ? HR_P_AIC2 : HR_S_AIC2, 6);
+    (void)hr_wr(HR_PA_APL0,  on ? HR_P_APL0 : HR_S_APL0, 8);
+    (void)hr_wr(HR_PA_IMOLA, on ? HR_P_IMOLA : HR_S_IMOLA, 26);
+    (void)hr_wr(HR_PA_MP4,   on ? HR_P_MP4 : HR_S_MP4, 42);
+    (void)hr_wr(HR_PA_PROF,  on ? HR_P_PROF : HR_S_PROF, 6);
+}
+
 /* ---- 列表页渲染：一格 = 名称 + 值 ---- */
 static void ui_row(volatile struct a7c2_state *s, int rr, const char *nm, const char *val, int em)
 {
@@ -973,6 +1079,18 @@ static void ui_hide(volatile struct a7c2_state *s, int rr)
     place_label_scaled((void *)s->labels[LBL_ROW_NAME0 + rr], -400, 0, 1, 1, 0.78f, 1.282f, C_DIM);
     place_label_scaled((void *)s->labels[LBL_ROW_VAL0 + rr], -400, 0, 1, 1, 0.75f, 1.333f, C_DIM);
 }
+/* 插件页的虚拟页列表（快门音页已删除，改用社区 ShutterSound.mod）: 1=插件 3=对焦包围 4=超采 */
+static const uint32_t VPG_PAGES[3] = {1u, 3u, 4u};
+static uint32_t vpg_cycle(uint32_t cur, int dir)
+{
+    int idx = 0, i;
+    for (i = 0; i < 3; i++) if (VPG_PAGES[i] == cur) { idx = i; break; }
+    idx += (dir > 0) ? 1 : -1;
+    if (idx < 0) idx = 2;
+    if (idx > 2) idx = 0;
+    return VPG_PAGES[idx];
+}
+
 static void ui_page(volatile struct a7c2_state *s)
 {
     char b[16];
@@ -991,6 +1109,11 @@ static void ui_page(volatile struct a7c2_state *s)
         u_sec(b, s->bkt_delay);       ui_row(s, 3, "\xe5\x80\x92\xe8\xae\xa1\xe6\x97\xb6", b, 0);
         ui_row(s, 4, "\xe5\xbc\x80\xe5\xa7\x8b", "", 1);
         ui_row(s, 5, "\xe8\xbf\x94\xe5\x9b\x9e", "", 1);
+    } else if (s->vpg == 4u) {
+        int a4 = hr_state_4k(), ah = hr_state_hd();
+        ui_row(s, 0, "\xe8\xb6\x85\xe9\x87\x87 4K",   a4 == 1 ? "ON" : (a4 == 0 ? "OFF" : "?"), 1);
+        ui_row(s, 1, "1080 \xe8\xb6\x85\xe9\x87\x87", ah == 1 ? "ON" : (ah == 0 ? "OFF" : "?"), 1);
+        ui_row(s, 2, "\xe8\xbf\x94\xe5\x9b\x9e", "", 1);
     }
 }
 
@@ -1027,6 +1150,12 @@ static int ui_act(volatile struct a7c2_state *s, uint32_t pg, uint32_t r)
         } else if (r == 5u) s->vpg = 1u;
         return 1;
     }
+    if (pg == 4u) {
+        if (r == 0u) hr_apply_4k(hr_state_4k() != 1);
+        else if (r == 1u) hr_apply_hd(hr_state_hd() != 1);
+        else if (r == 2u) s->vpg = 1u;
+        return 1;
+    }
     return 0;
 }
 
@@ -1039,16 +1168,12 @@ static int ui_keys(volatile struct a7c2_state *s, int32_t ph, int32_t pv, uint32
     else if (ph > 0) { if (s->focus_col < 2) s->focus_col++; }
 
     if (s->vpg >= 2u) {
-        uint32_t nrows = (s->vpg == 2u) ? 4u : 6u;
+        uint32_t nrows = (s->vpg == 2u) ? 4u : ((s->vpg == 4u) ? 3u : 6u);
         if (pv != 0) {
             if (s->focus_col == 0) return 0;        /* 分类栏：交回原生切分类 */
             if (s->focus_col == 1) {
-                int np = (int)s->vpg + (int)pv;
-                if (np < 1) np = 3;
-                if (np > 3) np = 1;
-                s->vpg = (uint32_t)np;
+                s->vpg = vpg_cycle(s->vpg, (int)pv);
                 s->ui_sel = 0u;
-                if (s->vpg == 2u) sfx_refresh(s);
             } else {
                 int ns = (int)s->ui_sel + (int)pv;
                 if (ns < 0) ns = (int)nrows - 1;
@@ -1070,12 +1195,8 @@ static int ui_keys(volatile struct a7c2_state *s, int32_t ph, int32_t pv, uint32
 
     /* 页 1：页列/分类栏的上下用来切页，内容列交回原生（那些是真实的 mod 行）*/
     if (pv != 0 && s->focus_col == 1) {
-        int np = (int)s->vpg + (int)pv;
-        if (np < 1) np = 3;
-        if (np > 3) np = 1;
-        s->vpg = (uint32_t)np;
+        s->vpg = vpg_cycle(s->vpg, (int)pv);
         s->ui_sel = 0u;
-        if (s->vpg == 2u) sfx_refresh(s);
         return 1;
     }
     if (pok && s->focus_col <= 1) { s->focus_col = 2; return 1; }
@@ -1170,8 +1291,11 @@ static void a7c2_draw(volatile struct a7c2_state *s, uint32_t mode, uint32_t men
             if (s->vpg == 2u) {
                 static const char sg[] = "\xe5\xbf\xab\xe9\x97\xa8\xe9\x9f\xb3";
                 while (sg[z] && q < 38) s->ui_title[q++] = sg[z++];
-            } else {
+            } else if (s->vpg == 3u) {
                 static const char sg[] = "\xe5\xaf\xb9\xe7\x84\xa6\xe5\x8c\x85\xe5\x9b\xb4";
+                while (sg[z] && q < 38) s->ui_title[q++] = sg[z++];
+            } else {
+                static const char sg[] = "\xe8\xb6\x85\xe9\x87\x87";
                 while (sg[z] && q < 38) s->ui_title[q++] = sg[z++];
             }
             s->ui_title[q] = 0;
@@ -1298,14 +1422,14 @@ static void a7c2_draw(volatile struct a7c2_state *s, uint32_t mode, uint32_t men
      * 原生只给了 1 页，这里自己画页列 + 页内容，全部本地处理，不碰原生节点。*/
     if (tab_sel == 7u) {
         uint32_t pg = s->vpg;
-        if (pg < 1u || pg > 3u) pg = 1u;
+        if (pg != 3u && pg != 4u) pg = 1u;
         for (int r = 0; r < (int)A7C2_PAGE_ROWS; r++) {
             if (r < 3) {
                 int yy = 50 + r * 52;
-                int act = ((uint32_t)(r + 1) == pg);
+                int act = (VPG_PAGES[r] == pg);
                 const char *gname = (r == 0) ? "\xe6\x8f\x92\xe4\xbb\xb6"
-                                   : (r == 1) ? "\xe5\xbf\xab\xe9\x97\xa8\xe9\x9f\xb3"
-                                              : "\xe5\xaf\xb9\xe7\x84\xa6\xe5\x8c\x85\xe5\x9b\xb4";
+                                   : (r == 1) ? "\xe5\xaf\xb9\xe7\x84\xa6\xe5\x8c\x85\xe5\x9b\xb4"
+                                              : "\xe8\xb6\x85\xe9\x87\x87";
                 place_panel((void *)s->panels[PNL_PAGE0 + r], 94, yy, 196, 48);
                 style_panel((void *)s->panels[PNL_PAGE0 + r],
                             act ? (s->focus_col == 1 ? C_SONY_ORANGE : C_ROW_SEL) : C_COL2_BG,
@@ -1330,11 +1454,12 @@ static void a7c2_draw(volatile struct a7c2_state *s, uint32_t mode, uint32_t men
         }
         {
             char *cnt = (char *)s->top_cnt;
-            int cp = uint_append(cnt, 0, 16, pg, 0);
+            uint32_t pno = (pg == 3u) ? 2u : ((pg == 4u) ? 3u : 1u);
+            int cp = uint_append(cnt, 0, 16, pno, 0);
             cp = str_append(cnt, cp, 16, "/3");
             ((text_fn)FN_LABEL_SET_TEXT)((void *)s->labels[LBL_TOP_CNT], cnt);
         }
-        if (pg == 2u || pg == 3u) {
+        if (pg == 3u || pg == 4u) {
             ui_page(s);
             return;
         }
@@ -1689,7 +1814,11 @@ static void a7c2_tick(void *self) {
     if (rows > A7C2_SET_ROWS) rows = A7C2_SET_ROWS;
     {
         uint32_t gv = (tab_sel << 24) | (pages << 12) | rows;
-        if (gv != s->got_last) { s->got_last = gv; a7c2_trace_ev(s, "GOT", gv); }
+        if (gv != s->got_last) {
+            s->got_last = gv;
+            a7c2_trace_ev(s, "GOT", gv);
+            s->sc_row = (tab_sel == 7u && page_sel == 1u) ? find_sc_row(menu, rows) : 0u;
+        }
     }
 
     uint32_t pop_top = 0u, pop_sel = 0u, pop_tot = 0u;
@@ -1846,7 +1975,7 @@ static void a7c2_tick(void *self) {
                 s->last_row = row_sel;
                 s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
                 push_key_native(s, KEY_ENTER_PRESS);
-                if (tab_sel == 7u && page_sel == 1u && row_sel == A7C2_SC_ROW) {
+                if (tab_sel == 7u && page_sel == 1u && s->sc_row && row_sel == s->sc_row) {
                     /* 只对「屏幕校色」这一行：它的面板是原生菜单的子层，
                      * 我们必须立刻收起自己的覆盖层，否则下一次绘制/移动原生菜单会把它顶掉。
                      * 其他插件行不做任何特殊处理（保持原行为）。*/
@@ -2053,7 +2182,7 @@ static void a7c2_tick(void *self) {
                     if (tab_sel == 7u) {
                         /* 插件页：1 插件 / 2 快门音 / 3 对焦包围 */
                         if (pidx >= 0 && pidx < 3) {
-                            s->vpg = (uint32_t)pidx + 1u;
+                            s->vpg = VPG_PAGES[pidx];
                             s->ui_sel = 0u;
                             s->focus_col = 2;      /* 点页签后焦点落到内容列，按键直接可用 */
                             if (s->vpg == 2u) sfx_refresh(s);
@@ -2122,6 +2251,16 @@ static void a7c2_tick(void *self) {
                             a7c2_draw(s, mode, menu, root, tab_sel, page_sel, pages, row_sel, rows);
                             return;
                         }
+                        if (pg == 4u) {
+                            if (r == 0u) hr_apply_4k(hr_state_4k() != 1);
+                            else if (r == 1u) hr_apply_hd(hr_state_hd() != 1);
+                            else if (r == 2u) s->vpg = 1u;
+                            s->last_mode = 0u;
+                            need_redraw = 1;
+                            s->cooldown_until = now + 80u;
+                            a7c2_draw(s, mode, menu, root, tab_sel, page_sel, pages, row_sel, rows);
+                            return;
+                        }
                         if (r >= rows) { need_redraw = 1; return; }   /* 第 1 页：不碰不存在的行 */
                     }
                     if (tab_sel == 7u) {
@@ -2148,7 +2287,7 @@ static void a7c2_tick(void *self) {
                     s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
                     s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
                     push_key_native(s, KEY_ENTER_PRESS);
-                    if (tab_sel == 7u && page_sel == 1u && (r + 1u) == A7C2_SC_ROW) {
+                    if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row) {
                         /* 屏幕校色这一行：让出屏幕，把面板交给它（实测唯一稳定的做法）*/
                         s->in_sub = 2;
                         s->sub_resume_ms = 0u;
