@@ -1,0 +1,44 @@
+[
+ {
+  "name": "a7c_preload.so",
+  "size": 4876,
+  "sha256": "86564e7ab648e5b829ceb463e9b3c445d6a0e94afabfa163a2201a72de08bf28",
+  "mode": "755",
+  "readback": "OK"
+ },
+ {
+  "name": "a7c_bootd.elf",
+  "size": 16528,
+  "sha256": "02f7135926376c3ad447ea3df67b32b4421bfdd711cbc022d63c9a50880dcc43",
+  "mode": "755",
+  "readback": "OK"
+ },
+ {
+  "name": "mlv2_guard",
+  "size": 13412,
+  "sha256": "af4ff128466dd617882b4e304960408702d54f59f8de6467beeedcebcefb36d5",
+  "mode": "755",
+  "readback": "OK"
+ },
+ {
+  "name": "core.bin",
+  "size": 13816,
+  "sha256": "049109962d9924f5d03a47ec1dabaa1f97c4fcdf6ff5f4f710e6bba9114fd312",
+  "mode": "644",
+  "readback": "OK"
+ },
+ {
+  "name": "mlv2.req",
+  "size": 1204,
+  "sha256": "942be6ca8339e51fa26f87a360e3c1470b7495e42c358d4e4f144041ee117d5b",
+  "mode": "644",
+  "readback": "OK"
+ },
+ {
+  "name": "zvc_fl4.ko",
+  "size": 14252,
+  "sha256": "fc3f551bcc72edf1d6a38dc0be80074ad302815d3f3cee5e6efe573872ba84f0",
+  "mode": "644",
+  "readback": "OK"
+ }
+]

@@ -1,0 +1,72 @@
+[
+ {
+  "path": "a7c_boot/core.bin",
+  "size": 13816,
+  "sha256": "049109962d9924f5d03a47ec1dabaa1f97c4fcdf6ff5f4f710e6bba9114fd312",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "a7c_boot/mlv2.req",
+  "size": 1204,
+  "sha256": "942be6ca8339e51fa26f87a360e3c1470b7495e42c358d4e4f144041ee117d5b",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "a7c_boot/mlv2_guard",
+  "size": 13412,
+  "sha256": "af4ff128466dd617882b4e304960408702d54f59f8de6467beeedcebcefb36d5",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "a7c_boot/zvc_fl4.ko",
+  "size": 14252,
+  "sha256": "fc3f551bcc72edf1d6a38dc0be80074ad302815d3f3cee5e6efe573872ba84f0",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "mods/AspectCrop.mod",
+  "size": 24336,
+  "sha256": "86f51ed690548096df700a1e296ac82b3cac870056ccff7fc4700c87f04d11ba",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "mods/LookPicker.mod",
+  "size": 63044,
+  "sha256": "50b5210f9f3d10c61a5c071681f0bf4c2013eb8969ac75672804d1a1d886efa3",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "mods/MenuTouchFull.mod",
+  "size": 5104,
+  "sha256": "02dafd3f9c05d4cf32ea72f1261e6a5fc542fbbbcf1b9611cfca1642f23bff19",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "mods/ScreenCal.mod",
+  "size": 14056,
+  "sha256": "a0ba0775114c5fb183d748015bf546b7361d10b8ea8a3b1d4766e44e003534e6",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "mods/ShutterSound.mod",
+  "size": 13732,
+  "sha256": "5d1c7eac295e466ef1579fff37f746b9f7e02496a1c033cd2805c94df11d270b",
+  "verify": "OK",
+  "overwrote": false
+ },
+ {
+  "path": "ZVC/a7c_extra_11.bin",
+  "size": 23740,
+  "sha256": "3abfd10cf09fe47ecfc692466058b2e6b3e38166d50da415aa54e7d05dcdae56",
+  "verify": "OK",
+  "overwrote": false
+ }
+]

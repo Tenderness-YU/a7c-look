@@ -1,0 +1,2105 @@
+{
+  "schema": 1,
+  "profile_id": "ilce7c-v0.5.0-fw203-sc001-constructor-fix-1",
+  "source_firmware": "39119_05.2021111501",
+  "target_firmware": "39119_08.2026013101",
+  "source_release": "waisiwei17/sony-a7c-open-plugin v0.5.0",
+  "upstream_commit": "f67871da6ef40f407da8bd3b906baab14d508aa5",
+  "reference_commit": "631068c03e4a43734347eb66503d55797da798a6",
+  "files": [
+    {
+      "path": "payloads/boot_shell/a7c_preload.so",
+      "sha256_before": "1ec462778989084e71c918aada0051a17f05952cd0fa431599616eb0a02f1491",
+      "sha256_after": "86564e7ab648e5b829ceb463e9b3c445d6a0e94afabfa163a2201a72de08bf28",
+      "edits": [
+        {
+          "offset": 1227,
+          "before": "33393131395f30352e32303231313131353031",
+          "after": "33393131395f30382e32303236303133313031",
+          "reason": "Exact same-length embedded firmware lock; retain shipped v0.4.0 bsa_server and plan_a_plus behavior"
+        }
+      ]
+    },
+    {
+      "path": "payloads/boot_shell/a7c_bootd.elf",
+      "sha256_before": "edb3f4770e5b433c387df953a03ac832d795abe4a8f88cef3af7be7cd97fd803",
+      "sha256_after": "02f7135926376c3ad447ea3df67b32b4421bfdd711cbc022d63c9a50880dcc43",
+      "edits": [
+        {
+          "offset": 15243,
+          "before": "33393131395f30352e32303231313131353031",
+          "after": "33393131395f30382e32303236303133313031",
+          "reason": "Exact same-length embedded firmware lock; retain shipped v0.4.0 bsa_server and plan_a_plus behavior"
+        }
+      ]
+    },
+    {
+      "path": "payloads/boot_shell/core.bin",
+      "sha256_before": "1aa2cf7c56074a6eb5189587d4db5c13d206bb3e1911027095c3d5c2e58829d3",
+      "sha256_after": "049109962d9924f5d03a47ec1dabaa1f97c4fcdf6ff5f4f710e6bba9114fd312",
+      "edits": [
+        {
+          "offset": 620,
+          "before": "50453816",
+          "after": "005f3816",
+          "reason": "MLV2_V1_ANCHOR from paired A7C headers; reference base 0x155e6000"
+        },
+        {
+          "offset": 2612,
+          "before": "a3f19c73a3f6cf13",
+          "after": "40f64143c0f2e253",
+          "reason": "Replace old anchor-derived operator new calculation with MOVW/MOVT 0x05e20c41; 8 bytes, same registers/flags and no layout change"
+        },
+        {
+          "offset": 2660,
+          "before": "a00e1a07",
+          "after": "10521a07",
+          "reason": "g_pEvtMgr dynsym; core libObj reference base is 0x05d18000"
+        },
+        {
+          "offset": 2664,
+          "before": "110b5b06",
+          "after": "e9825b06",
+          "reason": "EventC1Emhh dynsym + core reference base"
+        },
+        {
+          "offset": 2672,
+          "before": "bd205b06",
+          "after": "95985b06",
+          "reason": "EventManager::push dynsym + core reference base"
+        },
+        {
+          "offset": 3380,
+          "before": "857c7615",
+          "after": "ed817615",
+          "reason": "SetText source macro 0x181c84 -> 0x1821ec; Thumb bit preserved"
+        },
+        {
+          "offset": 7074,
+          "before": "09f1a009",
+          "after": "09f20c29",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0xa0->0x20c"
+        },
+        {
+          "offset": 7118,
+          "before": "05f15403",
+          "after": "05f2c013",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x54->0x1c0"
+        },
+        {
+          "offset": 7142,
+          "before": "05f58e75",
+          "after": "05f28825",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 7168,
+          "before": "08f58e78",
+          "after": "08f28828",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 7190,
+          "before": "03f58473",
+          "after": "03f27423",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x108->0x274"
+        },
+        {
+          "offset": 7210,
+          "before": "04f5f236",
+          "after": "05f5a846",
+          "reason": "Fsys_Open address: reuse already checked callee-saved API pointer as affine base; no code growth"
+        },
+        {
+          "offset": 7214,
+          "before": "1036",
+          "after": "f436",
+          "reason": "Fsys_Open address low immediate = 0xf4; preserves original 16-bit ADDS width"
+        },
+        {
+          "offset": 7360,
+          "before": "d0870600",
+          "after": "cc890600",
+          "reason": "Exact libInfraFsys.so file size from official FW2.03 ELF"
+        },
+        {
+          "offset": 7368,
+          "before": "422ce001",
+          "after": "8ad1d16a",
+          "reason": "FNV4096 comparison value"
+        },
+        {
+          "offset": 10896,
+          "before": "857c7615",
+          "after": "ed817615",
+          "reason": "Second independently loaded SetText literal"
+        }
+      ],
+      "intermediate_sha256": "bdb0e40228634eb7b9ebd6f391aaf8d97174f7652af4eff3fba12538509a4e32"
+    },
+    {
+      "path": "payloads/boot_shell/mlv2.req",
+      "sha256_before": "c82c08ae6ad6694d369d795d9e041574ab8496afc23b1c21e83b88c01c2a2e1e",
+      "sha256_after": "942be6ca8339e51fa26f87a360e3c1470b7495e42c358d4e4f144041ee117d5b",
+      "edits": [
+        {
+          "offset": 824,
+          "before": "7deb7615",
+          "after": "0df17615",
+          "reason": "MLV2_SET_MODE_OFF 0x188b7c -> 0x18910c, source and target function identity"
+        },
+        {
+          "offset": 912,
+          "before": "f102de15",
+          "after": "d16bde15",
+          "reason": "set_root continuation +0x11, paired hook bytes"
+        },
+        {
+          "offset": 916,
+          "before": "fd02de15",
+          "after": "dd6bde15",
+          "reason": "set_root branch continuation +0x1d"
+        },
+        {
+          "offset": 940,
+          "before": "2707de15",
+          "after": "0770de15",
+          "reason": "refresh continuation +0x0f"
+        },
+        {
+          "offset": 992,
+          "before": "e50cde15",
+          "after": "c575de15",
+          "reason": "openLevel2Popup continuation +9"
+        }
+      ]
+    },
+    {
+      "path": "payloads/boot_shell/mlv2_guard",
+      "sha256_before": "f31dd44b4998af4787d807fc737c4656eec2463ab20742797ddf2be9459ca5b5",
+      "sha256_after": "af4ff128466dd617882b4e304960408702d54f59f8de6467beeedcebcefb36d5",
+      "edits": [
+        {
+          "offset": 3540,
+          "before": "2e0ea0e3",
+          "after": "c00b06e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 3588,
+          "before": "080305e3",
+          "after": "600406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 4272,
+          "before": "2e3ea0e3",
+          "after": "c03b06e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 4380,
+          "before": "183700e3",
+          "after": "f83f06e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 4424,
+          "before": "dc3c00e3",
+          "after": "bc3507e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 4468,
+          "before": "083305e3",
+          "after": "603406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 4512,
+          "before": "883305e3",
+          "after": "e03406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5240,
+          "before": "088305e3",
+          "after": "608406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5244,
+          "before": "885305e3",
+          "after": "e05406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5268,
+          "before": "2e9ea0e3",
+          "after": "c09b06e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5272,
+          "before": "18e700e3",
+          "after": "f8ef06e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5276,
+          "before": "dc0c00e3",
+          "after": "bc0507e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5796,
+          "before": "d83205e3",
+          "after": "303406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5856,
+          "before": "088305e3",
+          "after": "608406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5900,
+          "before": "583305e3",
+          "after": "b03406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        },
+        {
+          "offset": 5952,
+          "before": "885305e3",
+          "after": "e05406e3",
+          "reason": "ARM immediate for view hook/rectangle offset; reference mlv2_guard.c A7C branch; exact donor guard cross-check"
+        }
+      ]
+    },
+    {
+      "path": "payloads/boot_shell/zvc_fl4.ko",
+      "sha256_before": "cc8bc5de7c0db6a613d11c8b2556f6ad621f3a865814607bc5153db853649963",
+      "sha256_after": "fc3f551bcc72edf1d6a38dc0be80074ad302815d3f3cee5e6efe573872ba84f0",
+      "edits": [
+        {
+          "offset": 1964,
+          "before": "2ac5e363",
+          "after": "1ac0e363",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 2088,
+          "before": "dedcdf63",
+          "after": "06d2df63",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6104,
+          "before": "8930c463",
+          "after": "252ac463",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6444,
+          "before": "9fdedf63",
+          "after": "5fd9df63",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6448,
+          "before": "6594b163",
+          "after": "317ab163",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6452,
+          "before": "f3fce263",
+          "after": "5ff2e263",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6496,
+          "before": "c8b2b963",
+          "after": "68b9b963",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6512,
+          "before": "dedcdf63",
+          "after": "06d2df63",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6528,
+          "before": "f013e063",
+          "after": "840ee063",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6544,
+          "before": "e0fce263",
+          "after": "4cf2e263",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6560,
+          "before": "2ac5e363",
+          "after": "1ac0e363",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6576,
+          "before": "5ef5cdbe",
+          "after": "5ff5a5bc",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6580,
+          "before": "06f6adbd",
+          "after": "06f603bd",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        },
+        {
+          "offset": 6624,
+          "before": "def82846",
+          "after": "aafb2846",
+          "reason": "Published donor FW2.03 RTOS address/branch/prologue delta; stock patch sites checked in av-cam.bin"
+        }
+      ]
+    },
+    {
+      "path": "sd_card_files/mods/AspectCrop.mod",
+      "bytes": 24336,
+      "sha256_before": "a03b643dd2c9d3bfaf3ad611d2a969665fa7523f4fe9a0d15aa6097b9cb1c8e7",
+      "sha256_after": "86f51ed690548096df700a1e296ac82b3cac870056ccff7fc4700c87f04d11ba",
+      "edits": [
+        {
+          "offset": 68,
+          "before": "9c140f06",
+          "after": "04e4e105",
+          "reason": "hook target: identical displaced original instructions in both official images"
+        },
+        {
+          "offset": 1440,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 1444,
+          "before": "3b641306",
+          "after": "b346e605",
+          "reason": "dynsym _ZN9GEN_Panel7setSizeEff"
+        },
+        {
+          "offset": 1492,
+          "before": "00501306",
+          "after": "7832e605",
+          "reason": "compiler anchor: _ZN9GEN_Panel14setColorDirectERKN6stella6CColorE, _ZN9GEN_Panel18setEdgeColorDirectERKN6stella6CColorE"
+        },
+        {
+          "offset": 1496,
+          "before": "1f641306",
+          "after": "9746e605",
+          "reason": "dynsym _ZN9GEN_Panel11setEdgeSizeEff"
+        },
+        {
+          "offset": 1660,
+          "before": "00903106",
+          "after": "b4353106",
+          "reason": "compiler anchor: _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E, _ZN2ux6wgtsys6Widget13setLocalScaleERKNS_4core7Vector2E, _ZN2ux6wgtsys6Widget14setFilterColorERKN6stella6CColorE"
+        },
+        {
+          "offset": 1664,
+          "before": "e9900e06",
+          "after": "2160e105",
+          "reason": "dynsym _ZN9GEN_Label7setSizeEff"
+        },
+        {
+          "offset": 1700,
+          "before": "91e73106",
+          "after": "498d3106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem8getLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 1704,
+          "before": "afe73106",
+          "after": "678d3106",
+          "reason": "WidgetSystem::destroyLayer (donor FN_WS_DESTROY_LAYER)"
+        },
+        {
+          "offset": 1736,
+          "before": "25b53106",
+          "after": "d95a3106",
+          "reason": "Layer viewport helper (unique 24-byte native signature; matching 132-byte body)"
+        },
+        {
+          "offset": 2696,
+          "before": "6d3d1306",
+          "after": "e51fe605",
+          "reason": "dynsym _ZN20LayoutableWidgetBase12getDispStateEv"
+        },
+        {
+          "offset": 2724,
+          "before": "453f1306",
+          "after": "bd21e605",
+          "reason": "dynsym _ZN20LayoutableWidgetBase12setDispStateEb"
+        },
+        {
+          "offset": 2732,
+          "before": "0d85b415",
+          "after": "1db8b415",
+          "reason": "dynsym _ZN23CmnViewDisplayIfWrapper9getWidgetEj"
+        },
+        {
+          "offset": 2736,
+          "before": "edb1d515",
+          "after": "e5e6d515",
+          "reason": "dynsym _ZN16ACT_IconGridLine4castEPN2ux6wgtsys6WidgetE"
+        },
+        {
+          "offset": 2752,
+          "before": "01993106",
+          "after": "b53e3106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget17calcWorldClipAreaERfS2_S2_S2_"
+        },
+        {
+          "offset": 2948,
+          "before": "297d3106",
+          "after": "dd223106",
+          "reason": "dynsym _ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv"
+        },
+        {
+          "offset": 2952,
+          "before": "417d3106",
+          "after": "f5223106",
+          "reason": "dynsym _ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv"
+        },
+        {
+          "offset": 2956,
+          "before": "4d7d3106",
+          "after": "01233106",
+          "reason": "dynsym _ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv"
+        },
+        {
+          "offset": 2960,
+          "before": "8503b415",
+          "after": "9536b415",
+          "reason": "dynsym _ZN12CmnViewFocus11isOutputEvfEv"
+        },
+        {
+          "offset": 3992,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 3996,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 4000,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 5476,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 5488,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 6484,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 8444,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 8448,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 8492,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 8652,
+          "before": "f95f1306",
+          "after": "7142e605",
+          "reason": "dynsym _ZN9GEN_PanelC1Ev"
+        },
+        {
+          "offset": 8656,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 8812,
+          "before": "a98a0e06",
+          "after": "e159e105",
+          "reason": "dynsym _ZN9GEN_LabelC1Ev"
+        },
+        {
+          "offset": 8824,
+          "before": "17870e06",
+          "after": "4f56e105",
+          "reason": "dynsym _ZN9GEN_Label7setFontEj"
+        },
+        {
+          "offset": 8832,
+          "before": "a5860e06",
+          "after": "dd55e105",
+          "reason": "dynsym _ZN9GEN_Label18setHorizontalAlignEj"
+        },
+        {
+          "offset": 8836,
+          "before": "f3870e06",
+          "after": "2b57e105",
+          "reason": "dynsym _ZN9GEN_Label16setVerticalAlignE17WGT_VerticalAlign"
+        },
+        {
+          "offset": 8840,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 10208,
+          "before": "0af1a00a",
+          "after": "0af20c2a",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0xa0->0x20c"
+        },
+        {
+          "offset": 10252,
+          "before": "d0870600",
+          "after": "cc890600",
+          "reason": "Exact libInfraFsys.so file size from official FW2.03 ELF"
+        },
+        {
+          "offset": 10264,
+          "before": "422ce001",
+          "after": "8ad1d16a",
+          "reason": "FNV4096 comparison value"
+        },
+        {
+          "offset": 10292,
+          "before": "05f1540b",
+          "after": "05f2c01b",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x54->0x1c0"
+        },
+        {
+          "offset": 10310,
+          "before": "05f58e73",
+          "after": "05f28823",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 10334,
+          "before": "09f59c79",
+          "after": "09f2a429",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x138->0x2a4"
+        },
+        {
+          "offset": 10356,
+          "before": "03f58e73",
+          "after": "03f28823",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 10380,
+          "before": "06f58476",
+          "after": "06f27426",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x108->0x274"
+        },
+        {
+          "offset": 10398,
+          "before": "08f5d035",
+          "after": "06f20015",
+          "reason": "Fsys_Remove address: reuse already checked callee-saved API pointer as affine base; no code growth"
+        },
+        {
+          "offset": 10402,
+          "before": "7035",
+          "after": "6835",
+          "reason": "Fsys_Remove address low immediate = 0x68; preserves original 16-bit ADDS width"
+        },
+        {
+          "offset": 10422,
+          "before": "03f5ba73",
+          "after": "03f2e023",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x174->0x2e0"
+        },
+        {
+          "offset": 10444,
+          "before": "08f5f234",
+          "after": "05f58644",
+          "reason": "Fsys_Open address: reuse already checked callee-saved API pointer as affine base; no code growth"
+        },
+        {
+          "offset": 10448,
+          "before": "1034",
+          "after": "a034",
+          "reason": "Fsys_Open address low immediate = 0xa0; preserves original 16-bit ADDS width"
+        },
+        {
+          "offset": 18412,
+          "before": "796da815",
+          "after": "25a0a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus22getMenuExistenceStatusEv"
+        },
+        {
+          "offset": 18416,
+          "before": "d175a815",
+          "after": "7da8a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus24getFnMenuExistenceStatusEv"
+        },
+        {
+          "offset": 18420,
+          "before": "3575a815",
+          "after": "e1a7a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus20getPbExistenceStatusEv"
+        },
+        {
+          "offset": 18424,
+          "before": "85cd3106",
+          "after": "39733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem13getMouseStateEhh"
+        },
+        {
+          "offset": 18444,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 20880,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 20884,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 20888,
+          "before": "d9940e06",
+          "after": "1164e105",
+          "reason": "dynsym _ZN9GEN_LabelD1Ev"
+        },
+        {
+          "offset": 20892,
+          "before": "695f1306",
+          "after": "e141e605",
+          "reason": "dynsym _ZN9GEN_PanelD1Ev"
+        },
+        {
+          "offset": 20896,
+          "before": "a9923106",
+          "after": "5d383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetD2Ev"
+        },
+        {
+          "offset": 22544,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 22552,
+          "before": "ed923106",
+          "after": "a1383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetC1Ev"
+        },
+        {
+          "offset": 22556,
+          "before": "33233306",
+          "after": "ebc83206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase9onAnimateEv"
+        },
+        {
+          "offset": 22560,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 22564,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 22584,
+          "before": "9dd43606",
+          "after": "fdcb3306",
+          "reason": "dynsym _ZN2ux4core2ID5genIDEPKc"
+        },
+        {
+          "offset": 22588,
+          "before": "89cc3106",
+          "after": "3d723106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem11createLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 22592,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 22596,
+          "before": "99ae3106",
+          "after": "4d543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer8setClearEb"
+        },
+        {
+          "offset": 22660,
+          "before": "a9140f06",
+          "after": "11e4e105",
+          "reason": "dynsym _ZN12InputService15pushFilterEventEP5Event"
+        }
+      ],
+      "intermediate_sha256": "3910c320a3c2c0b3c057b2197a4ee629704b6abcd58f4d3294657840fb07bed7"
+    },
+    {
+      "path": "sd_card_files/mods/LookPicker.mod",
+      "bytes": 63044,
+      "sha256_before": "632d42c519ba745e2730820804dafed18484539eed554f9cce405d410b3256ff",
+      "sha256_after": "50b5210f9f3d10c61a5c071681f0bf4c2013eb8969ac75672804d1a1d886efa3",
+      "edits": [
+        {
+          "offset": 68,
+          "before": "bca05906",
+          "after": "94185a06",
+          "reason": "hook target: identical displaced original instructions in both official images"
+        },
+        {
+          "offset": 1104,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 1108,
+          "before": "3b641306",
+          "after": "b346e605",
+          "reason": "dynsym _ZN9GEN_Panel7setSizeEff"
+        },
+        {
+          "offset": 1152,
+          "before": "315f1306",
+          "after": "a941e605",
+          "reason": "dynsym _ZN9GEN_Panel14setColorDirectERKN6stella6CColorE"
+        },
+        {
+          "offset": 1156,
+          "before": "1f641306",
+          "after": "9746e605",
+          "reason": "dynsym _ZN9GEN_Panel11setEdgeSizeEff"
+        },
+        {
+          "offset": 1160,
+          "before": "fb5e1306",
+          "after": "7341e605",
+          "reason": "dynsym _ZN9GEN_Panel18setEdgeColorDirectERKN6stella6CColorE"
+        },
+        {
+          "offset": 1280,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 1284,
+          "before": "e9900e06",
+          "after": "2160e105",
+          "reason": "dynsym _ZN9GEN_Label7setSizeEff"
+        },
+        {
+          "offset": 1288,
+          "before": "f1913106",
+          "after": "a5373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget13setLocalScaleERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 1292,
+          "before": "d5913106",
+          "after": "89373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget14setFilterColorERKN6stella6CColorE"
+        },
+        {
+          "offset": 1436,
+          "before": "91e73106",
+          "after": "498d3106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem8getLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 1440,
+          "before": "afe73106",
+          "after": "678d3106",
+          "reason": "WidgetSystem::destroyLayer (donor FN_WS_DESTROY_LAYER)"
+        },
+        {
+          "offset": 4912,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 5948,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 7494,
+          "before": "09f1a009",
+          "after": "09f20c29",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0xa0->0x20c"
+        },
+        {
+          "offset": 7530,
+          "before": "05f1540a",
+          "after": "05f2c01a",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x54->0x1c0"
+        },
+        {
+          "offset": 7548,
+          "before": "05f58e75",
+          "after": "05f28825",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 7570,
+          "before": "08f58e78",
+          "after": "08f28828",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 7592,
+          "before": "02f58472",
+          "after": "02f27422",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x108->0x274"
+        },
+        {
+          "offset": 7612,
+          "before": "04f5f236",
+          "after": "05f5a846",
+          "reason": "Fsys_Open address: reuse already checked callee-saved API pointer as affine base; no code growth"
+        },
+        {
+          "offset": 7616,
+          "before": "1036",
+          "after": "f436",
+          "reason": "Fsys_Open address low immediate = 0xf4; preserves original 16-bit ADDS width"
+        },
+        {
+          "offset": 7712,
+          "before": "d0870600",
+          "after": "cc890600",
+          "reason": "Exact libInfraFsys.so file size from official FW2.03 ELF"
+        },
+        {
+          "offset": 7724,
+          "before": "f653b450",
+          "after": "8e86caaa",
+          "reason": "FNV4096 comparison value in the compiler's pre-final-multiply domain"
+        },
+        {
+          "offset": 10724,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 11904,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 12768,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 12772,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 19668,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 19672,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 19680,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 19684,
+          "before": "85cd3106",
+          "after": "39733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem13getMouseStateEhh"
+        },
+        {
+          "offset": 19716,
+          "before": "5d925b06",
+          "after": "c12a5c06",
+          "reason": "dynsym _ZN10InfraInput14GetEventStatusEiiP16_InfraInputEvent"
+        },
+        {
+          "offset": 22200,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 22204,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 22208,
+          "before": "695f1306",
+          "after": "e141e605",
+          "reason": "dynsym _ZN9GEN_PanelD1Ev"
+        },
+        {
+          "offset": 22212,
+          "before": "a9923106",
+          "after": "5d383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetD2Ev"
+        },
+        {
+          "offset": 22228,
+          "before": "d9940e06",
+          "after": "1164e105",
+          "reason": "dynsym _ZN9GEN_LabelD1Ev"
+        },
+        {
+          "offset": 23852,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 23856,
+          "before": "fd8a5b06",
+          "after": "61235c06",
+          "reason": "dynsym _ZN10InfraInput11GetInstanceEv"
+        },
+        {
+          "offset": 23860,
+          "before": "9dd43606",
+          "after": "fdcb3306",
+          "reason": "dynsym _ZN2ux4core2ID5genIDEPKc"
+        },
+        {
+          "offset": 23864,
+          "before": "89cc3106",
+          "after": "3d723106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem11createLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 23868,
+          "before": "f95f1306",
+          "after": "7142e605",
+          "reason": "dynsym _ZN9GEN_PanelC1Ev"
+        },
+        {
+          "offset": 23872,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 23876,
+          "before": "a98a0e06",
+          "after": "e159e105",
+          "reason": "dynsym _ZN9GEN_LabelC1Ev"
+        },
+        {
+          "offset": 23888,
+          "before": "a5860e06",
+          "after": "dd55e105",
+          "reason": "dynsym _ZN9GEN_Label18setHorizontalAlignEj"
+        },
+        {
+          "offset": 23892,
+          "before": "f3870e06",
+          "after": "2b57e105",
+          "reason": "dynsym _ZN9GEN_Label16setVerticalAlignE17WGT_VerticalAlign"
+        },
+        {
+          "offset": 23896,
+          "before": "ed923106",
+          "after": "a1383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetC1Ev"
+        },
+        {
+          "offset": 23900,
+          "before": "33233306",
+          "after": "ebc83206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase9onAnimateEv"
+        },
+        {
+          "offset": 23904,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 23944,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 23948,
+          "before": "99ae3106",
+          "after": "4d543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer8setClearEb"
+        },
+        {
+          "offset": 23964,
+          "before": "17870e06",
+          "after": "4f56e105",
+          "reason": "dynsym _ZN9GEN_Label7setFontEj"
+        },
+        {
+          "offset": 24012,
+          "before": "c9a05906",
+          "after": "a1185a06",
+          "reason": "dynsym _ZN12EventManager4pushEP5Eventb"
+        }
+      ],
+      "intermediate_sha256": "19b8a08792072e717c7913ecd824d0bfb58c9a5399280d853fe0946415e75db6"
+    },
+    {
+      "path": "sd_card_files/mods/MenuTouchFull.mod",
+      "bytes": 5104,
+      "sha256_before": "2737a87ff12e72cd8436384da0f1ed60081822b7fde71b9834fdf29b93c65e2e",
+      "sha256_after": "02dafd3f9c05d4cf32ea72f1261e6a5fc542fbbbcf1b9611cfca1642f23bff19",
+      "edits": [
+        {
+          "offset": 48,
+          "before": "2c0fcff0",
+          "after": "65b78515",
+          "reason": "SMOD v2 FNV-1a over modified code"
+        },
+        {
+          "offset": 68,
+          "before": "88da3106",
+          "after": "40803106",
+          "reason": "hook target: identical displaced original instructions in both official images"
+        },
+        {
+          "offset": 108,
+          "before": "94db3106",
+          "after": "4c813106",
+          "reason": "hook target: identical displaced original instructions in both official images"
+        },
+        {
+          "offset": 184,
+          "before": "0000de15",
+          "after": "e068de15",
+          "reason": "menu binding/refresh-tabs compiler anchor"
+        },
+        {
+          "offset": 260,
+          "before": "00801807",
+          "after": "70c31807",
+          "reason": "compiler anchor: pViewManager, g_pEvtMgr"
+        },
+        {
+          "offset": 264,
+          "before": "c0920f16",
+          "after": "70b50f16",
+          "reason": "vtable RTTI 15ViewSettingMenu"
+        },
+        {
+          "offset": 392,
+          "before": "73722f06",
+          "after": "ef052f06",
+          "reason": "dynsym _ZN2ux6wgtlay14WidgetLayouter9getWidgetEjjjRNS0_9ErrorCodeE"
+        },
+        {
+          "offset": 408,
+          "before": "506e1516",
+          "after": "40851516",
+          "reason": "vtable RTTI 15PAS_MenuListTab"
+        },
+        {
+          "offset": 412,
+          "before": "55253306",
+          "after": "0dcb3206",
+          "reason": "Widget inherited mode (donor MT_WGT_INH_MODE)"
+        },
+        {
+          "offset": 416,
+          "before": "f186dc15",
+          "after": "c1efdc15",
+          "reason": "PAS_MenuListPopup::isOpen (donor MT_POPUP_OPEN)"
+        },
+        {
+          "offset": 420,
+          "before": "f5f0dd15",
+          "after": "d559de15",
+          "reason": "PAS_MenuListTab main_state (donor MT_MENU_MAIN_STATE)"
+        },
+        {
+          "offset": 424,
+          "before": "d175a815",
+          "after": "7da8a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus24getFnMenuExistenceStatusEv"
+        },
+        {
+          "offset": 480,
+          "before": "00801807",
+          "after": "70c31807",
+          "reason": "compiler anchor: pViewManager, g_pEvtMgr"
+        },
+        {
+          "offset": 484,
+          "before": "d184e005",
+          "after": "418ce005",
+          "reason": "Thumb/ARM PLT veneer resolves _Znwj"
+        },
+        {
+          "offset": 488,
+          "before": "118b5906",
+          "after": "e9025a06",
+          "reason": "dynsym _ZN5EventC1Emhh"
+        },
+        {
+          "offset": 492,
+          "before": "bda05906",
+          "after": "95185a06",
+          "reason": "dynsym _ZN12EventManager4pushEP5Eventb"
+        },
+        {
+          "offset": 812,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 816,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 1540,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 1544,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 1548,
+          "before": "d175a815",
+          "after": "7da8a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus24getFnMenuExistenceStatusEv"
+        },
+        {
+          "offset": 1552,
+          "before": "00801807",
+          "after": "70c31807",
+          "reason": "compiler anchor: pViewManager, g_pEvtMgr"
+        },
+        {
+          "offset": 1560,
+          "before": "05c71006",
+          "after": "1997e305",
+          "reason": "dynsym _ZN8ViewBase9getWidgetEj"
+        },
+        {
+          "offset": 1564,
+          "before": "617fe115",
+          "after": "41e8e115",
+          "reason": "dynsym _Z26Check_PAS_MenuSelectBeltFnPN2ux6wgtsys6WidgetE"
+        },
+        {
+          "offset": 2316,
+          "before": "05c71006",
+          "after": "1997e305",
+          "reason": "dynsym _ZN8ViewBase9getWidgetEj"
+        },
+        {
+          "offset": 2320,
+          "before": "016ce015",
+          "after": "e1d4e015",
+          "reason": "dynsym _Z19Check_PAS_BtnFnMenuPN2ux6wgtsys6WidgetE"
+        },
+        {
+          "offset": 2324,
+          "before": "c18d3106",
+          "after": "75333106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget5isHitERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 3140,
+          "before": "758fdc15",
+          "after": "45f8dc15",
+          "reason": "PAS_MenuListPopup item count (donor MT_POPUP_GET_COUNT)"
+        },
+        {
+          "offset": 3144,
+          "before": "71ffdd15",
+          "after": "5168de15",
+          "reason": "dynsym _ZN15PAS_MenuListTab12setPopupNextEv"
+        },
+        {
+          "offset": 3148,
+          "before": "47ffdd15",
+          "after": "2768de15",
+          "reason": "dynsym _ZN15PAS_MenuListTab12setPopupPrevEv"
+        },
+        {
+          "offset": 3152,
+          "before": "c18d3106",
+          "after": "75333106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget5isHitERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 3156,
+          "before": "a19adc15",
+          "after": "7103dd15",
+          "reason": "PAS_MenuListPopup set row (donor MT_POPUP_SET_ROW)"
+        },
+        {
+          "offset": 3168,
+          "before": "1b8fdc15",
+          "after": "ebf7dc15",
+          "reason": "PAS_MenuListPopup confirm (donor MT_POPUP_CONFIRM)"
+        },
+        {
+          "offset": 3172,
+          "before": "d904de15",
+          "after": "b96dde15",
+          "reason": "PAS_MenuListTab cancel popup (donor MT_POPUP_CANCEL)"
+        },
+        {
+          "offset": 3892,
+          "before": "d87fea17",
+          "after": "d88fea17",
+          "reason": "dynsym _ZTV18CmnViewSettingNode"
+        },
+        {
+          "offset": 3896,
+          "before": "6570ac17",
+          "after": "3d75ac17",
+          "reason": "dynsym _ZN18CmnViewSettingNode20getSRNumSelectedItemERi"
+        },
+        {
+          "offset": 3900,
+          "before": "c18d3106",
+          "after": "75333106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget5isHitERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 3904,
+          "before": "3775ac17",
+          "after": "0f7aac17",
+          "reason": "dynsym _ZN18CmnViewSettingNode22setItemSelectedBySRNumEi"
+        },
+        {
+          "offset": 3916,
+          "before": "0170ac17",
+          "after": "d974ac17",
+          "reason": "dynsym _ZN18CmnViewSettingNode17getSubItemBySRNumEiPPS_"
+        },
+        {
+          "offset": 4404,
+          "before": "3775ac17",
+          "after": "0f7aac17",
+          "reason": "dynsym _ZN18CmnViewSettingNode22setItemSelectedBySRNumEi"
+        },
+        {
+          "offset": 4408,
+          "before": "2d00de15",
+          "after": "0d69de15",
+          "reason": "PAS_MenuListTab binding (donor MT_MENU_BINDING)"
+        },
+        {
+          "offset": 4412,
+          "before": "1907de15",
+          "after": "f96fde15",
+          "reason": "PAS_MenuListTab refresh rows (donor MT_MENU_REFRESH)"
+        },
+        {
+          "offset": 4420,
+          "before": "dd0cde15",
+          "after": "bd75de15",
+          "reason": "dynsym _ZN15PAS_MenuListTab15openLevel2PopupEP18CmnViewSettingNode"
+        },
+        {
+          "offset": 4424,
+          "before": "c18d3106",
+          "after": "75333106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget5isHitERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 4724,
+          "before": "95da3106",
+          "after": "4d803106",
+          "reason": "Mouse release hook continuation +12|1"
+        },
+        {
+          "offset": 4744,
+          "before": "a1db3106",
+          "after": "59813106",
+          "reason": "Mouse press hook continuation +12|1"
+        }
+      ]
+    },
+    {
+      "path": "sd_card_files/mods/ShutterSound.mod",
+      "bytes": 13732,
+      "sha256_before": "80c356b1768e7ac004567eda609c6c894ac6f89983bdcedfd7159101bd02be6d",
+      "sha256_after": "5d1c7eac295e466ef1579fff37f746b9f7e02496a1c033cd2805c94df11d270b",
+      "edits": [
+        {
+          "offset": 668,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 672,
+          "before": "8f359eff",
+          "after": "db8f9eff",
+          "reason": "The relocated WidgetSystem anchor must subtract its target RVA, not its FW2.00 RVA."
+        },
+        {
+          "offset": 756,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 760,
+          "before": "3b641306",
+          "after": "b346e605",
+          "reason": "dynsym _ZN9GEN_Panel7setSizeEff"
+        },
+        {
+          "offset": 804,
+          "before": "315f1306",
+          "after": "a941e605",
+          "reason": "dynsym _ZN9GEN_Panel14setColorDirectERKN6stella6CColorE"
+        },
+        {
+          "offset": 808,
+          "before": "1f641306",
+          "after": "9746e605",
+          "reason": "dynsym _ZN9GEN_Panel11setEdgeSizeEff"
+        },
+        {
+          "offset": 812,
+          "before": "fb5e1306",
+          "after": "7341e605",
+          "reason": "dynsym _ZN9GEN_Panel18setEdgeColorDirectERKN6stella6CColorE"
+        },
+        {
+          "offset": 932,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 936,
+          "before": "e9900e06",
+          "after": "2160e105",
+          "reason": "dynsym _ZN9GEN_Label7setSizeEff"
+        },
+        {
+          "offset": 940,
+          "before": "f1913106",
+          "after": "a5373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget13setLocalScaleERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 944,
+          "before": "d5913106",
+          "after": "89373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget14setFilterColorERKN6stella6CColorE"
+        },
+        {
+          "offset": 980,
+          "before": "91e73106",
+          "after": "498d3106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem8getLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 984,
+          "before": "afe73106",
+          "after": "678d3106",
+          "reason": "WidgetSystem::destroyLayer (donor FN_WS_DESTROY_LAYER)"
+        },
+        {
+          "offset": 1104,
+          "before": "c0043d01",
+          "after": "bc423d01",
+          "reason": "Exact EventManager::push R_ARM_JUMP_SLOT."
+        },
+        {
+          "offset": 1108,
+          "before": "b4761000",
+          "after": "0c7e1000",
+          "reason": "Actual libObj .plt lower bound."
+        },
+        {
+          "offset": 1112,
+          "before": "0cf51000",
+          "after": "0cfd1000",
+          "reason": "Actual libObj .plt upper bound."
+        },
+        {
+          "offset": 1116,
+          "before": "bda08900",
+          "after": "95188a00",
+          "reason": "Exact exported EventManager::push Thumb RVA."
+        },
+        {
+          "offset": 1972,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 1976,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 1984,
+          "before": "695f1306",
+          "after": "e141e605",
+          "reason": "dynsym _ZN9GEN_PanelD1Ev"
+        },
+        {
+          "offset": 1992,
+          "before": "a9923106",
+          "after": "5d383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetD2Ev"
+        },
+        {
+          "offset": 2020,
+          "before": "d9940e06",
+          "after": "1164e105",
+          "reason": "dynsym _ZN9GEN_LabelD1Ev"
+        },
+        {
+          "offset": 2928,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 4620,
+          "before": "64023d01",
+          "after": "5c403d01",
+          "reason": "Audio maps validation lower GOT bound: exact MWF::ObjPin::Send slot."
+        },
+        {
+          "offset": 4624,
+          "before": "080e3d01",
+          "after": "104c3d01",
+          "reason": "Audio maps validation upper bound: exclusive end of semaphore slot."
+        },
+        {
+          "offset": 5260,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 5264,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 6416,
+          "before": "49f21814",
+          "after": "48f6e874",
+          "reason": "MOVW r4,#0x9118 -> #0x8fe8: FW2.03 im.elf osal_wai_sem_tmo ARM PLT; stale entry reaches dlopen GOT."
+        },
+        {
+          "offset": 6702,
+          "before": "09f1a009",
+          "after": "09f20c29",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0xa0->0x20c"
+        },
+        {
+          "offset": 6744,
+          "before": "05f15403",
+          "after": "05f2c013",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x54->0x1c0"
+        },
+        {
+          "offset": 6764,
+          "before": "05f58e75",
+          "after": "05f28825",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 6786,
+          "before": "08f58e78",
+          "after": "08f28828",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x11c->0x288"
+        },
+        {
+          "offset": 6808,
+          "before": "0af5847a",
+          "after": "0af2742a",
+          "reason": "Fsys native RVA: preserve high anchor, change low ADD immediate 0x108->0x274"
+        },
+        {
+          "offset": 6826,
+          "before": "04f5f236",
+          "after": "05f5a846",
+          "reason": "Fsys_Open address: reuse already checked callee-saved API pointer as affine base; no code growth"
+        },
+        {
+          "offset": 6830,
+          "before": "1036",
+          "after": "f436",
+          "reason": "Fsys_Open address low immediate = 0xf4; preserves original 16-bit ADDS width"
+        },
+        {
+          "offset": 6920,
+          "before": "d0870600",
+          "after": "cc890600",
+          "reason": "Exact libInfraFsys.so file size from official FW2.03 ELF"
+        },
+        {
+          "offset": 6928,
+          "before": "422ce001",
+          "after": "8ad1d16a",
+          "reason": "FNV4096 comparison value"
+        },
+        {
+          "offset": 7776,
+          "before": "68023d01",
+          "after": "60403d01",
+          "reason": "Audio installer: exclusive end of MWF::ObjPin::Send GOT slot."
+        },
+        {
+          "offset": 7780,
+          "before": "080e3d01",
+          "after": "104c3d01",
+          "reason": "Audio installer: exclusive end of semaphore GOT slot."
+        },
+        {
+          "offset": 7784,
+          "before": "d4083d01",
+          "after": "d4463d01",
+          "reason": "Audio resolver: exact dlsym R_ARM_JUMP_SLOT."
+        },
+        {
+          "offset": 7788,
+          "before": "d8083d01",
+          "after": "d8463d01",
+          "reason": "Audio resolver: exclusive end of dlsym GOT slot."
+        },
+        {
+          "offset": 7804,
+          "before": "64023d01",
+          "after": "5c403d01",
+          "reason": "Audio installer: exact MWF::ObjPin::Send R_ARM_JUMP_SLOT."
+        },
+        {
+          "offset": 7808,
+          "before": "040e3d01",
+          "after": "0c4c3d01",
+          "reason": "Audio installer: exact osal_wai_sem_tmo R_ARM_JUMP_SLOT."
+        },
+        {
+          "offset": 11136,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 11140,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 11144,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 11148,
+          "before": "85cd3106",
+          "after": "39733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem13getMouseStateEhh"
+        },
+        {
+          "offset": 11932,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 11936,
+          "before": "9dd43606",
+          "after": "fdcb3306",
+          "reason": "dynsym _ZN2ux4core2ID5genIDEPKc"
+        },
+        {
+          "offset": 11940,
+          "before": "89cc3106",
+          "after": "3d723106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem11createLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 11944,
+          "before": "99ae3106",
+          "after": "4d543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer8setClearEb"
+        },
+        {
+          "offset": 11948,
+          "before": "f95f1306",
+          "after": "7142e605",
+          "reason": "dynsym _ZN9GEN_PanelC1Ev"
+        },
+        {
+          "offset": 11952,
+          "before": "a98a0e06",
+          "after": "e159e105",
+          "reason": "dynsym _ZN9GEN_LabelC1Ev"
+        },
+        {
+          "offset": 11964,
+          "before": "a5860e06",
+          "after": "dd55e105",
+          "reason": "dynsym _ZN9GEN_Label18setHorizontalAlignEj"
+        },
+        {
+          "offset": 11968,
+          "before": "f3870e06",
+          "after": "2b57e105",
+          "reason": "dynsym _ZN9GEN_Label16setVerticalAlignE17WGT_VerticalAlign"
+        },
+        {
+          "offset": 11972,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 11976,
+          "before": "ed923106",
+          "after": "a1383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetC1Ev"
+        },
+        {
+          "offset": 11980,
+          "before": "33233306",
+          "after": "ebc83206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase9onAnimateEv"
+        },
+        {
+          "offset": 11984,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 12016,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 12036,
+          "before": "17870e06",
+          "after": "4f56e105",
+          "reason": "dynsym _ZN9GEN_Label7setFontEj"
+        }
+      ],
+      "intermediate_sha256": "84b184deadbc0a9d59fe5496e44ef4ff7a84fe241346e4a29bf0b5ba9ea6c103"
+    },
+    {
+      "path": "sd_card_files/ZVC/a7c_extra_11.bin",
+      "sha256_before": "3abfd10cf09fe47ecfc692466058b2e6b3e38166d50da415aa54e7d05dcdae56",
+      "sha256_after": "3abfd10cf09fe47ecfc692466058b2e6b3e38166d50da415aa54e7d05dcdae56",
+      "edits": []
+    },
+    {
+      "path": "sd_card_files/mods/ScreenCal.mod",
+      "sha256_before": "72f8e76f7c2dd22dd0010fc0dacf57a9e75255971ee1d2bad5a7629201fc4258",
+      "sha256_after": "a0ba0775114c5fb183d748015bf546b7361d10b8ea8a3b1d4766e44e003534e6",
+      "edits": [
+        {
+          "offset": 48,
+          "before": "b66dd2d3",
+          "after": "ec7b1f4d",
+          "reason": "SMOD code/RLC checksum"
+        },
+        {
+          "offset": 68,
+          "before": "daa05906",
+          "after": "b2185a06",
+          "reason": "single event hook; target original 10 bytes identical in both official images"
+        },
+        {
+          "offset": 428,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 432,
+          "before": "3b641306",
+          "after": "b346e605",
+          "reason": "dynsym _ZN9GEN_Panel7setSizeEff"
+        },
+        {
+          "offset": 480,
+          "before": "00501306",
+          "after": "7832e605",
+          "reason": "composite GEN_Panel color anchor; +0xf31/+0xefb checked"
+        },
+        {
+          "offset": 484,
+          "before": "1f641306",
+          "after": "9746e605",
+          "reason": "dynsym _ZN9GEN_Panel11setEdgeSizeEff"
+        },
+        {
+          "offset": 644,
+          "before": "9d913106",
+          "after": "51373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget11setLocalPosERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 648,
+          "before": "e9900e06",
+          "after": "2160e105",
+          "reason": "dynsym _ZN9GEN_Label7setSizeEff"
+        },
+        {
+          "offset": 652,
+          "before": "f1913106",
+          "after": "a5373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget13setLocalScaleERKNS_4core7Vector2E"
+        },
+        {
+          "offset": 656,
+          "before": "d5913106",
+          "after": "89373106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget14setFilterColorERKN6stella6CColorE"
+        },
+        {
+          "offset": 692,
+          "before": "91e73106",
+          "after": "498d3106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem8getLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 696,
+          "before": "afe73106",
+          "after": "678d3106",
+          "reason": "WidgetSystem::destroyLayer; paired instruction prefix"
+        },
+        {
+          "offset": 2008,
+          "before": "37860e06",
+          "after": "6f55e105",
+          "reason": "dynsym _ZN9GEN_Label13setTextDirectEPKc"
+        },
+        {
+          "offset": 6856,
+          "before": "297d3106",
+          "after": "dd223106",
+          "reason": "dynsym _ZN2ux6gfxeng14GraphicsEngine15sys_getInstanceEv"
+        },
+        {
+          "offset": 6860,
+          "before": "417d3106",
+          "after": "f5223106",
+          "reason": "dynsym _ZNK2ux6gfxeng14GraphicsEngine19getFramebufferWidthEv"
+        },
+        {
+          "offset": 6864,
+          "before": "4d7d3106",
+          "after": "01233106",
+          "reason": "dynsym _ZNK2ux6gfxeng14GraphicsEngine20getFramebufferHeightEv"
+        },
+        {
+          "offset": 6868,
+          "before": "8503b415",
+          "after": "9536b415",
+          "reason": "dynsym _ZN12CmnViewFocus11isOutputEvfEv"
+        },
+        {
+          "offset": 6872,
+          "before": "25b53106",
+          "after": "d95a3106",
+          "reason": "private layer viewport helper; unique 24-byte prefix"
+        },
+        {
+          "offset": 7588,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 7592,
+          "before": "3575a815",
+          "after": "e1a7a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus20getPbExistenceStatusEv"
+        },
+        {
+          "offset": 7596,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 8204,
+          "before": "796da815",
+          "after": "25a0a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus22getMenuExistenceStatusEv"
+        },
+        {
+          "offset": 8208,
+          "before": "d175a815",
+          "after": "7da8a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus24getFnMenuExistenceStatusEv"
+        },
+        {
+          "offset": 8212,
+          "before": "3575a815",
+          "after": "e1a7a815",
+          "reason": "dynsym _ZN27CmnForUseMultipleViewStatus20getPbExistenceStatusEv"
+        },
+        {
+          "offset": 9360,
+          "before": "71d03206",
+          "after": "29763206",
+          "reason": "dynsym _ZN2ux6wgtsys9LayerBase8moveLastEv"
+        },
+        {
+          "offset": 9364,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 9368,
+          "before": "59cd3106",
+          "after": "0d733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem24getMousePosInFramebufferEhRsS2_"
+        },
+        {
+          "offset": 9372,
+          "before": "85cd3106",
+          "after": "39733106",
+          "reason": "dynsym _ZNK2ux6wgtsys12WidgetSystem13getMouseStateEhh"
+        },
+        {
+          "offset": 11020,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 11024,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 11028,
+          "before": "695f1306",
+          "after": "e141e605",
+          "reason": "dynsym _ZN9GEN_PanelD1Ev"
+        },
+        {
+          "offset": 11032,
+          "before": "a9923106",
+          "after": "5d383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetD2Ev"
+        },
+        {
+          "offset": 11056,
+          "before": "d9940e06",
+          "after": "1164e105",
+          "reason": "dynsym _ZN9GEN_LabelD1Ev"
+        },
+        {
+          "offset": 12190,
+          "before": "aaf5f21a",
+          "after": "5ff88ca4",
+          "reason": "SC-001: load RLC-relocated GEN_PanelD1 instead of subtracting stale Layer offset"
+        },
+        {
+          "offset": 12196,
+          "before": "aaf6766a",
+          "after": "0af2900a",
+          "reason": "SC-001: add verified GEN_PanelC1-D1 offset 0x90"
+        },
+        {
+          "offset": 12800,
+          "before": "71ca3106",
+          "after": "25703106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem15sys_getInstanceEv"
+        },
+        {
+          "offset": 12804,
+          "before": "9dd43606",
+          "after": "fdcb3306",
+          "reason": "dynsym _ZN2ux4core2ID5genIDEPKc"
+        },
+        {
+          "offset": 12808,
+          "before": "89cc3106",
+          "after": "3d723106",
+          "reason": "dynsym _ZN2ux6wgtsys12WidgetSystem11createLayerERKNS_4core2IDE"
+        },
+        {
+          "offset": 12812,
+          "before": "4d923106",
+          "after": "01383106",
+          "reason": "dynsym _ZN2ux6wgtsys6Widget10setLayerIDERKNS_4core2IDE"
+        },
+        {
+          "offset": 12816,
+          "before": "a98a0e06",
+          "after": "e159e105",
+          "reason": "dynsym _ZN9GEN_LabelC1Ev"
+        },
+        {
+          "offset": 12828,
+          "before": "a5860e06",
+          "after": "dd55e105",
+          "reason": "dynsym _ZN9GEN_Label18setHorizontalAlignEj"
+        },
+        {
+          "offset": 12832,
+          "before": "f3870e06",
+          "after": "2b57e105",
+          "reason": "dynsym _ZN9GEN_Label16setVerticalAlignE17WGT_VerticalAlign"
+        },
+        {
+          "offset": 12836,
+          "before": "ed923106",
+          "after": "a1383106",
+          "reason": "dynsym _ZN2ux6wgtsys6WidgetC1Ev"
+        },
+        {
+          "offset": 12840,
+          "before": "33233306",
+          "after": "ebc83206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase9onAnimateEv"
+        },
+        {
+          "offset": 12844,
+          "before": "91263306",
+          "after": "49cc3206",
+          "reason": "dynsym _ZN2ux6wgtsys10WidgetBase10setAnimateEb"
+        },
+        {
+          "offset": 12864,
+          "before": "6fae3106",
+          "after": "23543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer9setActiveEb"
+        },
+        {
+          "offset": 12868,
+          "before": "99ae3106",
+          "after": "4d543106",
+          "reason": "dynsym _ZN2ux6wgtsys5Layer8setClearEb"
+        },
+        {
+          "offset": 12892,
+          "before": "17870e06",
+          "after": "4f56e105",
+          "reason": "dynsym _ZN9GEN_Label7setFontEj"
+        },
+        {
+          "offset": 12948,
+          "before": "13a05906",
+          "after": "eb175a06",
+          "reason": "private event helper, paired prefix and hook-relative offset"
+        },
+        {
+          "offset": 12952,
+          "before": "e5a05906",
+          "after": "bd185a06",
+          "reason": "dynsym _ZN12EventManager4pushEP5Eventb"
+        },
+        {
+          "offset": 12956,
+          "before": "61a15906",
+          "after": "39195a06",
+          "reason": "dynsym _ZN12EventManager4pushEP5Eventb"
+        }
+      ]
+    }
+  ],
+  "unresolved": [],
+  "limitations": [
+    "A single ILCE-7C FW2.03 passed a short ShutterSound SD replacement test; a fresh install with this combined package and long-term stability have not been tested.",
+    "Static prologue, branch and symbol checks do not prove firmware ABI or hardware behavior.",
+    "Guard rectangle tables are initialized by firmware at runtime; static image contains zero table bytes. The guard retains original runtime validation.",
+    "The core V1 anchor uses RW tail-page padding inferred from ELF layout; live mapping, initial state and other-mod occupancy remain physical-camera checks.",
+    "New releases reuse only unchanged hash-pinned components. Changed code stops for profile review; there is no universal firmware delta.",
+    "All upstream notices and licenses are preserved; this build is for local noncommercial research.",
+    "SC-001: first ScreenCal port crashed on first open; this constructor-address fix passed a short one-camera SD-module test on ILCE-7C FW2.03.",
+    "A fresh full v0.5.0 installation, output color comparison, custom settings and long-term stability remain untested."
+  ]
+}
