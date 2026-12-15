@@ -18,7 +18,7 @@
 ```
 
 * **机身**（持久）：`/setting/a7c_boot/` 6 个文件 + `/etc/ld.so.preload` 一行
-* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`6 + `ZVC/`2 + `SOUNDS/`2
+* **SD 卡**（FAT32，必须）：`a7c_boot/`4 + `mods/`7 + `ZVC/`2 + `SOUNDS/`5
 
 ### 机身上的 6 件（来自社区 v0.5.0 `payloads/boot_shell/`）
 
@@ -31,21 +31,25 @@
 | `mlv2.req` | 1204 | 644 |
 | `zvc_fl4.ko` | 14252 | 644 |
 
-### 卡上的 14 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
+### 卡上的 18 件（`artifacts/sd/`，sha256 见 `artifacts/sd/MANIFEST.sha256`）
 
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23400 B `a4059e13`（含第6行触摸修复） |
+| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23448 B `efc5e73a`（含：第6行触摸修复、按键切第7页不闪、插件页 rows 夹 6 隐藏第7行） |
 | `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 66132）：自带我们 18 档 + 我们的浮层位置 |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
-| `mods/ScreenCal.mod` | 社区屏幕校色（SC-001 修正版，a0ba0775…） |
+| `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
+| `mods/SfxCore.mod` | 快门音同步内核 **v7d** 6108 B `47e5c8cc…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；含长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；开机/恢复写 sfxdef |
 | `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
 | `mods/MenuTouchFull.mod` | **我的触控**（旧 `MenuTouchFull_auto`，名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控 |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
 | `SOUNDS/SHUTTER1.BIN` | 用户给的社区快门音原文件（26560 B，原样放入） |
+| `SOUNDS/bingbingbin.bin` | v7 包音效（7488 B） |
+| `SOUNDS/zagou.bin` | v7 包音效（21696 B） |
+| `SOUNDS/zyjh.bin` | v7 包音效（21120 B） |
 
 > ⚠️ `MenuTouchFull.mod` 只放**我们这版**（`MenuTouchFull_auto`，名「触控」5104 B `e107e418`）；社区原版（名 `Menu Touch Full`）不要与我们这版同时放。
 > ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
@@ -69,7 +73,7 @@
 
 * ZIP `A7C-v0.5.0-FW2.03-Runtime-SC001-Candidate.zip` sha256 = `c8ba804939e3f3f129a6076841d3126a780c734020ee249b747ee8a17f12ab42`
 * 包内 `MANIFEST.sha256` 16/16 通过
-* `ScreenCal.mod` sha256 = `a0ba0775114c5fb183d748015bf546b7361d10b8ea8a3b1d4766e44e003534e6`（**不是**故障版 `01778826…`）
+* `ScreenCal.mod` sha256 = `10b4d215dedf90362465209c235ea340232414af098925ae5339d4c0e4b2c3a1`（v2.2.3/2.03 适配，hook `0x065A4A32` 与旧版一致；旧 SC-001 版 `a0ba0775…` 在 `backups/sd_before_screencal_v223/`）
 * 引导件内版本串 = `39119_08.2026013101`（与机身一致）
 
 > 来源：https://github.com/yyffqq261020-yu/sony-a7c-fw203-adapter （`artifacts/SHA256SUMS.txt`）
@@ -129,7 +133,7 @@ python tools/prepare_sd.py H: --verify   # 可选：写前查看
 > 实测 59.6 GB 卡可格成 FAT32 并工作（`TOT=124977152 FATSz=15253 clusters=1952290`）。
 > **不要**用 `Format-Volume`（本环境被安全策略拦；且系统不支持 >32GB FAT32）。
 
-### 3.2 写文件（14 件）
+### 3.2 写文件（18 件）
 
 ```bash
 python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐件 sha256 对比
@@ -162,7 +166,7 @@ python tools/prepare_sd.py H:              # 复制 artifacts/sd/* → H:，逐�
 ```bash
 cat /proc/uptime                       # 应 20s+（确认是冷启动后）
 grep -c '^zvc' /proc/modules           # = 1
-ls /tmp_bt/mods/*.mod                  # 6 个：AspectCrop LookPicker MenuA7C2 MenuTouchFull ScreenCal ShutterSound
+ls /tmp_bt/mods/*.mod                  # 7 个：AspectCrop LookPicker MenuA7C2 MenuTouchFull ScreenCal SfxCore ShutterSound
 ls /tmp_bt/mods/*.log                  # 至少有 look_picker.log / mod_loader.log
 cp /tmp_bt/mlv2/a7c_boot.log /tmp/jiritsu/_bl && cat /tmp/jiritsu/_bl | tail
 ```
@@ -182,7 +186,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 步骤 | 预期 |
 |---|---|
 | 第 7 页页签 | `[1] 插件` `[2] 对焦包围` `[3] 超采`（**没有**快门音页） |
-| `[1] 插件` 行序 | `1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 触控 / 6 遮罩选项` |
+| `[1] 插件` 行序 | 显示 6 行：`1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 触控 / 6 遮罩选项`；第 7 个 `SfxCore.mod`（～快门音效）被 rows 夹 6 隐藏、不可点 |
 | 点 `屏幕校色` | 直接进面板、**不闪回**；退出正常 |
 | 点 `遮罩选项`、`滤镜` | 进面板正常；滤镜 18 档为我们那套（FL/FL2/FL3/IN/PT/富士/GR/徕卡/柯达/CineStill） |
 | `[2] 对焦包围` | `张数/步进/间隔/倒计时/开始/返回` 6 行可调 |
@@ -216,7 +220,11 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 冷启动后偶发重启/`mod_loader.log` 只有 1-2 个 `mod_on` | 加载中途异常/卡不稳 | 重建卡；仍复现就逐个移走 mod（二分） |
 | 屏幕校色/遮罩单击闪回 | `A7C2_SC_ROW` 与当前行序不符 | 按 §6.1 改常量、重编 `build/build_menu_a7c2_sfx.sh` → `artifacts/MenuA7C2_sfx4.mod` 写卡 |
 | 4K/1080 超采行“点了没反应/不见了” | 老问题：原生 mod 行超出 6 行上限 | 已改：超采进我们菜单页；**不要**再放 `Hires/HiresHD.mod` |
-| 插件页**第 6 行触摸点不开、按键可以**（4K超采、遮罩选项都中过） | 菜单触摸处理里残留 `if (r == 5u) { vpg=1; return; }` 把第 6 行当“返回”吃掉 | **已修**（`a4059e13`）：删掉该分支，第 1 页 6 行统一走原生行处理 |
+| 插件页**第 6 行触摸点不开、按键可以** | 菜单触摸处理里残留 `if (r == 5u) { vpg=1; return; }` 把第 6 行当“返回”吃掉 | **已修**（`a4059e13`→现 `efc5e73a`）：删掉该分支 |
+| 按键切到第 7 页**闪一下原菜单** | 按键路径对 tab7 还留着旧的 `set_visible(0)` | **已修**（`efc5e73a`）：与触摸同路（隐藏旧菜单 + last_tab=0 触发重画） |
+| 插件页多出第 7 行「～快门音效」 | SfxCore 名字排最后仍会显示（菜单行上限 7） | **已修**（`efc5e73a`）：插件页第 1 页 rows 夹到 6，绘制/触摸/按键一起夹 |
+| 2 秒机械快门响**两声** | 8 个电子行全同步了 SHA 样本，关帘行也响 | **已修**（SfxCore v7d probe mask 0x3C）：静音 0xB/0xC/0xD/0xE 四行，长曝光只剩开帘一声 |
+| 开菜单后快门音变回原厂 | 原版 ShutterSound 打开菜单才初始化、把 SHA 写回 1216（原厂默认）；v7d 用 wrest→恢复 sfxdef | 已知：**开一次菜单后**才恢复上次选的音（`sfxdef.bin`），不开菜单不生效；选择/音量重启后需开一次菜单 |
 | 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
 | `USB 模式不对：0x0D29 = 未知模式` | 上一会话刚释放 USB（瞬时） | 等 5 秒重试 / 拔插 USB 线 |
 
@@ -240,6 +248,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 3. **卡出问题别修细节，直接重建**：`backup → fmt_fat32 → prepare_sd → verify`（今晚已两次证明有效）。
 4. **不要让相机跑重 IO**：`cmp`/`md5sum` 两个 1.2 MB 文件会把相机弄挂（看门狗重启）。读大文件用 `dd bs=32768` 分片 + 读 `/tmp/jiritsu`。
 5. **别用无法确认签名的内部符号**：曾用 `GEN_Label::getText()` 做动态行识别 → 一进第 7 页直接崩溃重启。行序改用常量（`A7C2_SC_ROW`），已回滚。
+5b. **`mods/` 不要随意增删**：现在 7 个文件正好（SfxCore 第 7 隐藏）；删/加/改名会改变行序 → 需重算 `A7C2_SC_ROW`（=2）并确认第 7 隐藏逻辑仍是 SfxCore。
 6. **菜单绘制的分支要同步改**：新增/删除虚拟页时，`ui_page` 入口 `if (pg == …)`、`/n` 页码、`vpg_cycle` 列表、触摸/按键两路都要一起改（曾漏改 `pg>3→1` 的钳制导致第 4 页被夹回第 1 页）。
 7. **每次只验证一个变量**：改 mod 一次 → 写卡 → 冷启动 → 看日志 → 屏幕手测；不通过就回滚再试。
 8. **`/tmp/jiritsu` 是工具命脉**，清理时别连根删（我们曾 `rm -rf` 到一半通道自己没了）。
@@ -258,4 +267,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 发现并处理：卡被弄脏导致带卡卡死 → 重建卡；`/etc/ld.so.preload` 是 vfat 持久（重启不清）
 * 补回 `MenuTouchFull_auto`（名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控（此前误漏）
 * 菜单触摸修复（`a4059e13`，23400 B）：删 tab7 第 1 页残留的 `r==5 → 返回第1页` 分支（曾让 4K超采/遮罩选项 第 6 行触摸失灵、按键正常）
-* 遗留：`ShutterSound` 选择不持久（每次开机手动切）；`1080 超采` 未充分实机验证
+* SfxCore（v7d，6108 `47e5c8cc`）：JSON 同步内核（SHA→4 行，probe 静音 0xB–0xE 让长曝光一声）；开机默认写 SHA+8=sfxdef；开菜单后原版写 1216 → wrest→restore；灰度版 `probe1`(6160 `faf99a43`) 在 `backups/sfxcore_probe1_20261215/`
+* 菜单再修（`efc5e73a`，23448）：按键切第 7 页不闪 + 插件页夹 6 行隐藏第 7 行「～快门音效」
+* ScreenCal 升级 v2.2.3（2.03 适配，16516 `10b4d215`）；SOUNDS 调整：+bingbingbin/zagou/zyjh（删 yyzbs/mb/dagoujiao/nailongbin），保留 ours_shutter/SHUTTER1
+* 遗留：`ShutterSound` 选择不持久（重启后开一次菜单恢复 `sfxdef`，即 v7d 现状）；`1080 超采` 未充分实机验证

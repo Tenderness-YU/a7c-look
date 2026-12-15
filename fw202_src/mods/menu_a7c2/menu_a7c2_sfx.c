@@ -1812,6 +1812,12 @@ static void a7c2_tick(void *self) {
         row_sel = 1u;
     }
     if (rows > A7C2_SET_ROWS) rows = A7C2_SET_ROWS;
+    /* v7 隐藏第 7 行：SfxCore「～快门音效」排在最后（行 7），插件第 1 页只显示前 6 行；
+     * 绘制/触摸( r>=rows )/按键回绕 全部走 rows 变量，一夹全夹住；原生选中若停在 7 则拉回 1。 */
+    if (tab_sel == 7u && page_sel == 1u && rows > 6u) {
+        rows = 6u;
+        if (row_sel > 6u) { (void)set_selected_index(page_node, 1u); row_sel = 1u; }
+    }
     {
         uint32_t gv = (tab_sel << 24) | (pages << 12) | rows;
         if (gv != s->got_last) {
@@ -1942,7 +1948,9 @@ static void a7c2_tick(void *self) {
                     *(volatile uint8_t *)(menu + 0x1d8u) = 0u;
                     if (set_selected_index(root, tgt) == 1) {
                         sync_refresh_full(menu);
-                        if (tgt == 7u) { a7c2_set_visible(s, 0u, 0); return; }
+                        /* 与触摸点页签同一路：只藏旧菜单 + last_tab=0 触发重画，
+                         * 不再对 tab7 做 set_visible(0)（那会让原生菜单画一帧 → 闪）。*/
+                        a7c2_hide_old_menu(s, menu, 1);
                         s->last_tab = 0u;
                     }
                 }

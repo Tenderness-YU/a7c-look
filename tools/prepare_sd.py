@@ -9,11 +9,11 @@
 说明：
   * SD 必须是 FAT32（fmt_fat32.py / --format 会做；Windows GUI 不支持 >32GB FAT32）
   * 写后务必「安全弹出」，不要在写入中拔卡；相机运行中也不要拔卡（会弄脏 FAT → 开机卡死）
-  * 交付集内容（14 件）：
+  * 交付集内容（18 件）：
       a7c_boot/  4 件（引导配套，bootd 从 SD 读）
-      mods/      6 件（A7C II 菜单 / 遮罩选项 / 当滤镜 LookPicker / 屏幕校色 / 快门音效 / 触控 MenuTouchFull_auto）
+      mods/      7 件（A7C II 菜单 / 遮罩选项 / 当滤镜 LookPicker / 屏幕校色 v2.2.3 / 快门音效 / 触控 MenuTouchFull_auto / SfxCore 同步内核）
       ZVC/       2 件（a7c_extra_11 原包 + ours18 我们的 18 档）
-      SOUNDS/    2 件（ours_shutter.bin = 用户音频编的 Sony SDS；SHUTTER1.BIN = 原文件）
+      SOUNDS/    5 件（ours_shutter.bin / SHUTTER1.BIN / bingbingbin.bin / zagou.bin / zyjh.bin）
 """
 import argparse
 import hashlib
