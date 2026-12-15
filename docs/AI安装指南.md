@@ -40,7 +40,7 @@
 | `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 66132）：自带我们 18 档 + 我们的浮层位置 |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | 快门音同步内核 **v7d** 6108 B `47e5c8cc…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；含长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；开机/恢复写 sfxdef |
+| `mods/SfxCore.mod` | 快门音同步内核 **probe1** 6160 B `faf99a43…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；**不写 SHA**（保持原版扫描/面板可调可试听）；开机只把 8 行写成 `sfxdef` |
 | `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
 | `mods/MenuTouchFull.mod` | **我的触控**（旧 `MenuTouchFull_auto`，名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控 |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
@@ -223,8 +223,8 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 插件页**第 6 行触摸点不开、按键可以** | 菜单触摸处理里残留 `if (r == 5u) { vpg=1; return; }` 把第 6 行当“返回”吃掉 | **已修**（`a4059e13`→现 `efc5e73a`）：删掉该分支 |
 | 按键切到第 7 页**闪一下原菜单** | 按键路径对 tab7 还留着旧的 `set_visible(0)` | **已修**（`efc5e73a`）：与触摸同路（隐藏旧菜单 + last_tab=0 触发重画） |
 | 插件页多出第 7 行「～快门音效」 | SfxCore 名字排最后仍会显示（菜单行上限 7） | **已修**（`efc5e73a`）：插件页第 1 页 rows 夹到 6，绘制/触摸/按键一起夹 |
-| 2 秒机械快门响**两声** | 8 个电子行全同步了 SHA 样本，关帘行也响 | **已修**（SfxCore v7d probe mask 0x3C）：静音 0xB/0xC/0xD/0xE 四行，长曝光只剩开帘一声 |
-| 开菜单后快门音变回原厂 | 原版 ShutterSound 打开菜单才初始化、把 SHA 写回 1216（原厂默认）；v7d 用 wrest→恢复 sfxdef | 已知：**开一次菜单后**才恢复上次选的音（`sfxdef.bin`），不开菜单不生效；选择/音量重启后需开一次菜单 |
+| 2 秒机械快门响**两声** | 8 个电子行全同步了 SHA 样本，关帘行也响 | **已修**（SfxCore probe1，mask 0x3C）：静音 0xB/0xC/0xD/0xE 四行，长曝光只剩开帘一声 |
+| 面板报「**未找到缓冲**」/ 调不了音效 | SfxCore 开机把 `sfxdef` 写进 SHA 行（v7b/v7d 的“默认记住”尝试）→ 原版 `ShutterSound` 扫不到缓冲（`ss_scan_hits 0`） | **已修**：回退 SfxCore 为 `probe1`（不写 SHA）。重启后电子=上次选、机械=原厂；面板选一次两边跟随 |
 | 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
 | `USB 模式不对：0x0D29 = 未知模式` | 上一会话刚释放 USB（瞬时） | 等 5 秒重试 / 拔插 USB 线 |
 
@@ -267,7 +267,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 发现并处理：卡被弄脏导致带卡卡死 → 重建卡；`/etc/ld.so.preload` 是 vfat 持久（重启不清）
 * 补回 `MenuTouchFull_auto`（名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控（此前误漏）
 * 菜单触摸修复（`a4059e13`，23400 B）：删 tab7 第 1 页残留的 `r==5 → 返回第1页` 分支（曾让 4K超采/遮罩选项 第 6 行触摸失灵、按键正常）
-* SfxCore（v7d，6108 `47e5c8cc`）：JSON 同步内核（SHA→4 行，probe 静音 0xB–0xE 让长曝光一声）；开机默认写 SHA+8=sfxdef；开菜单后原版写 1216 → wrest→restore；灰度版 `probe1`(6160 `faf99a43`) 在 `backups/sfxcore_probe1_20261215/`
+* SfxCore 定稿 = **probe1**（6160 `faf99a43`）：同步内核（SHA→4 行；probe mask 0x3C 静音 0xB–0xE → 长曝光一声）；不写 SHA；开机只恢复 8 行=sfxdef。**弃用 v7b/v7d**：开机写 SHA 会让原版扫不到缓冲、面板报「未找到缓冲」（`ss_scan_hits 0`）；v7c 在 sync 里嵌套调 apply_default 曾崩（供参考保留在 sfx_plus/）
 * 菜单再修（`efc5e73a`，23448）：按键切第 7 页不闪 + 插件页夹 6 行隐藏第 7 行「～快门音效」
 * ScreenCal 升级 v2.2.3（2.03 适配，16516 `10b4d215`）；SOUNDS 调整：+bingbingbin/zagou/zyjh（删 yyzbs/mb/dagoujiao/nailongbin），保留 ours_shutter/SHUTTER1
-* 遗留：`ShutterSound` 选择不持久（重启后开一次菜单恢复 `sfxdef`，即 v7d 现状）；`1080 超采` 未充分实机验证
+* 遗留：`ShutterSound` 选择不持久（重启后 SHA 回原厂→机械=原厂、8 行由 sfxdef 恢复=电子上次选；面板选一次后两边跟随）；`1080 超采` 未充分实机验证
