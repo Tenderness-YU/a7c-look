@@ -14,3 +14,7 @@ build/lut_load
 __pycache__/
 mods/hires/*.o
 *.pyc
+
+sfx_plus/*.o
+sfx_plus/*.elf
+build/*.log
