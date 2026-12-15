@@ -224,6 +224,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 按键切到第 7 页**闪一下原菜单** | 按键路径对 tab7 还留着旧的 `set_visible(0)` | **已修**（`efc5e73a`）：与触摸同路（隐藏旧菜单 + last_tab=0 触发重画） |
 | 插件页多出第 7 行「～快门音效」 | SfxCore 名字排最后仍会显示（菜单行上限 7） | **已修**（`efc5e73a`）：插件页第 1 页 rows 夹到 6，绘制/触摸/按键一起夹 |
 | 2 秒机械快门响**两声** | 8 个电子行全同步了 SHA 样本，关帘行也响 | **已修**（SfxCore probe1，mask 0x3C）：静音 0xB/0xC/0xD/0xE 四行，长曝光只剩开帘一声 |
+| 相机连电脑**读不到卡/无盘符** | Zadig 把 `054C:0D29`/`0336` 从 Windows 原生 USBSTOR 换成 libusb-win32（类显示 `libusb-win32 devices`） | 管理员执行 `pnputil /delete-driver oemXX.inf /uninstall /force`（删所有 `libwdi`/`VID_054C` 包；或 `a7c_fix_usb.bat`）→ 拔插 USB 即恢复盘符；以后要 USB 调机时再用 Zadig 绑回 `libusb-win32` |
 | 面板报「**未找到缓冲**」/ 调不了音效 | SfxCore 开机把 `sfxdef` 写进 SHA 行（v7b/v7d 的“默认记住”尝试）→ 原版 `ShutterSound` 扫不到缓冲（`ss_scan_hits 0`） | **已修**：回退 SfxCore 为 `probe1`（不写 SHA）。重启后电子=上次选、机械=原厂；面板选一次两边跟随 |
 | 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
 | `USB 模式不对：0x0D29 = 未知模式` | 上一会话刚释放 USB（瞬时） | 等 5 秒重试 / 拔插 USB 线 |
