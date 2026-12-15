@@ -37,12 +37,12 @@
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
 | `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23448 B `efc5e73a`（含：第6行触摸修复、按键切第7页不闪、插件页 rows 夹 6 隐藏第7行） |
-| `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 66132）：自带我们 18 档 + 我们的浮层位置 |
+| `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 源码重编 66884 `2ac742db…`）：自带 18 档 + 我们的浮层位置；**呼出改为左边缘起手右滑**（x≤120px、dx≥90、|dy|≤60、600ms 内；取景外不误触）；呼出后触摸立即可用 |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | 快门音同步内核 **probe1** 6160 B `faf99a43…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；**不写 SHA**（保持原版扫描/面板可调可试听）；开机只把 8 行写成 `sfxdef` |
 | `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
-| `mods/MenuTouchFull.mod` | **我的触控**（旧 `MenuTouchFull_auto`，名「触控」5104 B `e107e418`）：原生菜单触控 + FN 触控 |
+| `mods/MenuTouchFull.mod` | **触控 v3.5.4（2.03 适配）** 11568 B `26050e55…`：名「触控」（名字段改回中文保持行序），flags `0xC`（**补了 AUTO_ON，默认开启**）；Fn12 最右列、翻页后高亮同步、拍摄/ Fn 左侧参数列表拖动、确认弹窗触控 |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
@@ -51,7 +51,7 @@
 | `SOUNDS/zagou.bin` | v7 包音效（21696 B） |
 | `SOUNDS/zyjh.bin` | v7 包音效（21120 B） |
 
-> ⚠️ `MenuTouchFull.mod` 只放**我们这版**（`MenuTouchFull_auto`，名「触控」5104 B `e107e418`）；社区原版（名 `Menu Touch Full`）不要与我们这版同时放。
+> ⚠️ `MenuTouchFull.mod` 只放**我们这版**（v3.5.4 2.03 适配 11568 B `26050e55`，名「触控」、flags 含 AUTO_ON）；别放上游 FW2.00 版或英文名 `Menu Touch Full` 的版本（英文名会把行序排到第 2 把屏幕校色挤走，且无 2.03 地址）。
 > ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
 > 社区原版 mod 集（`MenuTouchFull`+`ShutterSound`+…）备份在 `backups/sd_theirs_20261215/`，可整组换。
 
@@ -73,7 +73,9 @@
 
 * ZIP `A7C-v0.5.0-FW2.03-Runtime-SC001-Candidate.zip` sha256 = `c8ba804939e3f3f129a6076841d3126a780c734020ee249b747ee8a17f12ab42`
 * 包内 `MANIFEST.sha256` 16/16 通过
-* `ScreenCal.mod` sha256 = `10b4d215dedf90362465209c235ea340232414af098925ae5339d4c0e4b2c3a1`（v2.2.3/2.03 适配，hook `0x065A4A32` 与旧版一致；旧 SC-001 版 `a0ba0775…` 在 `backups/sd_before_screencal_v223/`）
+* `ScreenCal.mod` sha256 = `10b4d215dedf90362465209c235ea340232414af098925ae5339d4c0e4b2c3a1`（v2.2.3/2.03 适配，hook `0x065A18B2` 与旧版一致；旧 SC-001 版 `a0ba0775…` 在 `backups/sd_before_screencal_v223/`）
+* `LookPicker.mod` sha256 = `2ac742db7d7cfbfb…`（66884；源码 `work/a7clut/fw202_src/mods/look_picker/look_picker.c`，左边缘手势已改）
+* `MenuTouchFull.mod` sha256 = `26050e55e77f1bda…`（11568，v3.5.4/2.03 适配 + 名字「触控」+ AUTO_ON）
 * 引导件内版本串 = `39119_08.2026013101`（与机身一致）
 
 > 来源：https://github.com/yyffqq261020-yu/sony-a7c-fw203-adapter （`artifacts/SHA256SUMS.txt`）
@@ -272,3 +274,10 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 菜单再修（`efc5e73a`，23448）：按键切第 7 页不闪 + 插件页夹 6 行隐藏第 7 行「～快门音效」
 * ScreenCal 升级 v2.2.3（2.03 适配，16516 `10b4d215`）；SOUNDS 调整：+bingbingbin/zagou/zyjh（删 yyzbs/mb/dagoujiao/nailongbin），保留 ours_shutter/SHUTTER1
 * 遗留：`ShutterSound` 选择不持久（重启后 SHA 回原厂→机械=原厂、8 行由 sfxdef 恢复=电子上次选；面板选一次后两边跟随）；`1080 超采` 未充分实机验证
+
+## 11. 2026-12-16 00:00 更新（yyffqq v0.5.1 2.03 适配 + 滤镜手势）
+* 上游 yyffqq 发布 v0.5.1（FW2.03，11 项实机检查通过）：`ScreenCal v2.2.3`（已在用）+ `MenuTouchFull v3.5.4`
+* `MenuTouchFull.mod` → v3.5.4 2.03 适配 11568 `26050e55`：名称字段「Menu Touch Full」→「触控」（保持行序 5、A7C2_SC_ROW=2 不变）；flags 0x4→0xC 补 AUTO_ON（否则触控默认 OFF）
+* `LookPicker.mod` → 我们源码重编 66884 `2ac742db`：呼出从“全屏任意右滑 dx≥14”改回“左边缘起手 x≤120 + dx≥90 + |dy|≤60 + ≤600ms”；`lp_show(active)` 改 `touch_ready=1`（原来呼出后第一下点击被吞）
+* 备份：`backups/sd_before_mtf354/`（旧 MTF 5104）、`backups/sd_before_lp_gesture/`（旧 LookPicker 66132）；源码备份 `look_picker.c.bak_20261215`
+* 验证：用户实机通过（滤镜左边缘呼出/取景外不误触/呼出即触摸；触控默认 ON）
