@@ -36,7 +36,7 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单（遮罩 v13）**，名「A7C II 菜单」33404 B `a539c943`（自绘三分线对齐 640×426、停用原生网格扫描、回放遮罩辅助框、辅线三分线不叠加；源码 `vendor/menu_mask_v13/source/`）；旧 `efc5e73a` 在 `backups/sd_before_v13_mtp/`（含：第6行触摸修复、按键切第7页不闪、插件页 rows 夹 6 隐藏第7行） |
+| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23448 B `efc5e73a`（含第6行触摸修复、按键切第7页不闪、插件页夹6行隐藏第7行）。遮罩 v13（33404 `a539c943`，自绘三分线640×426/回放遮罩辅助框）试后已回退：源码与产物保留在 `vendor/menu_mask_v13/`、备份 `backups/sd_before_v13_mtp/`
 | `mods/LookPicker.mod` | **我们的** LookPicker（`LookPicker_auto` 源码重编 66884 `2ac742db…`）：自带 18 档 + 我们的浮层位置；**呼出改为左边缘起手右滑**（x≤120px、dx≥90、|dy|≤60、600ms 内；取景外不误触）；呼出后触摸立即可用 |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
@@ -281,3 +281,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * `LookPicker.mod` → 我们源码重编 66884 `2ac742db`：呼出从“全屏任意右滑 dx≥14”改回“左边缘起手 x≤120 + dx≥90 + |dy|≤60 + ≤600ms”；`lp_show(active)` 改 `touch_ready=1`（原来呼出后第一下点击被吞）
 * 备份：`backups/sd_before_mtf354/`（旧 MTF 5104）、`backups/sd_before_lp_gesture/`（旧 LookPicker 66132）；源码备份 `look_picker.c.bak_20261215`
 * 验证：用户实机通过（滤镜左边缘呼出/取景外不误触/呼出即触摸；触控默认 ON）
+* 2026-12-16 10:30 回退：遮罩 v13 菜单（33404 a539c943）与 MenuTouchPlus 试验后撤下，SD/仓库恢复 07:00 版：MenuA7C2 23448 `efc5e73a` + MenuTouchFull 11568 `26050e55`；v13 源码留 `vendor/menu_mask_v13/`
