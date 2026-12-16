@@ -300,3 +300,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 13:12 回退 v5 preempt18 抢占播放试验（机械声仍无法改）：恢复 SfxCore/probe1 6160 faf99a43 + 原版面板，MANIFEST 7999686e。
 * 2026-12-16 13:16 v7p：SHA 保持 1216B 合法结构只换内容，测试面板是否仍命中；MANIFEST `ebcabf54…`
 * 2026-12-16 13:22 机内原厂默认音效替换试验：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` 由 1216B `957ae893` 临时改为固件 `Sha3.bin` 1856B `e932f708`（/usr 已 remount 回 ro）；原文件备份 `out/Sha_factory_original.bin` + 机内 `/setting/a7c_boot/Sha_factory_orig.bin`；卡上 SfxCore 恢复 probe1 `faf99a43`，MANIFEST 7999686e。待用户确认“01机械咔嚓”是否为 Sha3，不对则改 Sha4 `0ef38673` 或恢复原文件。
+* 2026-12-16 13:29 交换机内两个内置音色（先做声音，不改标签）：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` = 原 `20fps_KaSha.bin` 前 1216B（sha 670fbf29，00=机械咔嚓）；`/usr/share/avsystemsound/20fps_KaSha.bin` = 原厂 Sha 1216B `957ae893`（01=原厂默认）。备份 `out/20fps_KaSha_original.bin`、`out/Sha_before_swap.bin`、`out/Sha_factory_original.bin`。
