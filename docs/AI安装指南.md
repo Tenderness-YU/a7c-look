@@ -317,3 +317,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 22:10 二进制忙等延时补丁导致相机卡死，已全部回退：MenuTouchFull 恢复原版 Plus 11,940 `1630d8b0`，MenuA7C2 恢复原版 v21 36,704 `ae2c12b9`，MANIFEST `c8ab9520…`。放弃在输入钩子里忙等的方案。
 * 2026-12-16 22:15 构建“覆盖菜单可见时不介入”触控版（源码已含 mt_a7c2_overlay_active 检查 /tmp_bt/mlv2/a7c2_vis）：MenuTouchFull 5,104 B `ecf5c528…`（名称改「触控」保持行序）；原版 v21 菜单 36,704 `ae2c12b9`；Plus 11940 备份 backups/sd_before_mtp_guard/；MANIFEST `7caf8e1c…`。
 * 2026-12-16 22:22 按用户要求“保留 Plus + 菜单可见时不介入”：在原版 Plus 11940 `1630d8b0` 的松手路径 0xF84 注入 `bl 0x2BB8` 守卫 cave（access `/tmp_bt/mlv2/a7c2_vis`：存在→直接跳 0x14F6 返回；不存在→原逻辑 0xF8A 继续），代码尾追加 64B 并更新 clen/cks；MenuTouchFull 12,004 `e3ff91c7`；原版 v21 菜单 36,704 `ae2c12b9`；MANIFEST `1b9ea13a…`；备份 backups/sd_before_plus_guard/。
+* 2026-12-16 22:23 Plus+守卫 12,004 `e3ff91c7` 实测崩溃，已回退到已确认可用的守卫版 MenuTouchFull 5,104 `ecf5c528`（MANIFEST `7caf8e1c…`）；放弃在该二进制上盲加 cave。
