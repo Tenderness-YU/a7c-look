@@ -42,7 +42,7 @@
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | **6,160 B** `faf99a43…`（probe1） |
 | `mods/ShutterSound.mod` | **13,732 B** `5d1c7eac…`（原版中文面板） |
-| `mods/MenuTouchFull.mod` | **11,568 B** `26050e55…`（标准 MTF，MenuTouchPlus 已撤） |
+| `mods/MenuTouchFull.mod` | **标准 v3.5.4** 11,568 B `26050e55…`（验证触摸错行试验；Plus 11940 `1630d8b0` 备份 `backups/sd_before_mtp_standard_test/`） |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
@@ -306,3 +306,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 14:15 机内 Sha.bin 换为“原厂头(前224B)+机械音体(KaSha 224B起)”1216B `29f3e450`（备份 `out/Sha_before_splice.bin`）；验证 FNV 常量来自 /proc/self/maps 非音效哈希；待测面板是否仍命中。
 * 2026-12-16 14:24 **整体替换为用户 20261216 完整备份**：7 个 mod 全部按 `sd_restore/` 覆盖（SHA256SUMS 7/7 校验通过），MANIFEST `a220c2db…`（18 件）。替换前当前 SD 18 件已备份 `backups/sd_before_full_v21_restore/`。注意：LookPicker 回退到 66884（无持久化/触摸修复）、MTF 回退到标准 11568。机内 Sha.bin 已恢复原厂 957ae893。
 * 2026-12-16 14:28 从 `backups/sd_before_full_v21_restore/` 回退到整体替换前的版本：Menu v21 36704 ae2c12b9 + LookPicker 67540 61a59ae8（持久化/触摸修复）+ MTF Plus 11940 1630d8b0；MANIFEST c8ab9520。
+* 2026-12-16 21:36 用户指出触摸错行由 MenuTouchPlus 引起：临时换回标准触控 11568 `26050e55` 验证，MANIFEST `9268c772…`；其它 mod 不动。
