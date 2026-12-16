@@ -305,3 +305,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 14:13 从备份包写入遮罩 v21：MenuA7C2 36704 `ae2c12b9` + AspectCrop 24336 `aca8bb8d`；其余 5 件未动（LookPicker 67540 / MTF Plus 11940 / ScreenCal 16516 / SfxCore 6160 / ShutterSound 13732）；MANIFEST `c8ab9520…`
 * 2026-12-16 14:15 机内 Sha.bin 换为“原厂头(前224B)+机械音体(KaSha 224B起)”1216B `29f3e450`（备份 `out/Sha_before_splice.bin`）；验证 FNV 常量来自 /proc/self/maps 非音效哈希；待测面板是否仍命中。
 * 2026-12-16 14:24 **整体替换为用户 20261216 完整备份**：7 个 mod 全部按 `sd_restore/` 覆盖（SHA256SUMS 7/7 校验通过），MANIFEST `a220c2db…`（18 件）。替换前当前 SD 18 件已备份 `backups/sd_before_full_v21_restore/`。注意：LookPicker 回退到 66884（无持久化/触摸修复）、MTF 回退到标准 11568。机内 Sha.bin 已恢复原厂 957ae893。
+* 2026-12-16 14:28 从 `backups/sd_before_full_v21_restore/` 回退到整体替换前的版本：Menu v21 36704 ae2c12b9 + LookPicker 67540 61a59ae8（持久化/触摸修复）+ MTF Plus 11940 1630d8b0；MANIFEST c8ab9520。
