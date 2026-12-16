@@ -41,7 +41,7 @@
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | 快门音同步内核 **probe1** 6160 B `faf99a43…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；**不写 SHA**（保持原版扫描/面板可调可试听）；开机只把 8 行写成 `sfxdef` |
-| `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
+| `mods/ShutterSound.mod` | **我们的自替换版** 7,280 B `1c72b075…`（原名「快门音效」AUTO_ON+ACTION）：开机把 `sfxdef` 同时写入 SHA + 8 行 → **机械/电子都记住上次**；点插件页「快门音效」行循环切下一个音（6 档：原厂/ours/SHUTTER1/bingbingbin/zagou/zyjh）；不依赖原版扫描，无「未找到缓冲」；原版 13732 `5d1c7eac` 备份在 `backups/sd_before_ours_sfx/` |
 | `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
@@ -284,3 +284,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 11:53 安装 MenuTouchPlus v2.2（11940 `1630d8b0`，名字段「触控」保持行序）；恢复 07:01 定稿后的唯一变化，MANIFEST `287fd2ba…`
 * 2026-12-16 11:58 修 LookPicker 触摸残留：呼出时 `touch_ready=0`，抬手帧再置 1，避免自动选下一档（CC→NC 根因）；MANIFEST `ab16e981…`
 * 2026-12-16 12:02 合入持久化+触摸修复：LookPicker 67540 `61a59ae8`（不再呼出误选、拔电池恢复上次档位/强度），MANIFEST `7999686e…`
+* 2026-12-16 12:15 替换原版 ShutterSound.mod 为自写同名 mod（7280 `1c72b075`）：开机恢复 SHA+8 行解决机械声不持久；点击菜单行循环切音代替原版面板；MANIFEST `ae82c9ee…`
