@@ -314,3 +314,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 21:58 保留用户 MenuTouchPlus 11940 `1630d8b0`，修错行：v21 菜单触摸后 250ms 内锁定原生选中行为我们点中的行（触控 mod 按 49px 几何 setItemSelected 会改回上一行）。MenuA7C2 36,796 `a21bc77f`，MANIFEST `551ced1c…`。
 * 2026-12-16 21:59 装埋点版 MenuA7C2 37,468 `ae68d748`（TRACE=1，保留 Plus 11940）定位触摸错行：冷启动点一次快门音效后读 /tmp/jiritsu/pb.log 事件顺序；备份 backups/sd_before_v21_trace/，MANIFEST `4b2002e3…`。
 * 2026-12-16 22:12 Plus 二进制补丁（用户选 2）：在 0x25F6 把立即 push ENTER 改为 `bl cave`（cave 代码尾 0x2BB8：约 60ms 总线延时后 push ENTER），让 set_selected_index 落定再 ENTER；MenuTouchFull 11,972 `1b0f59b6`（原 Plus 11940 备份 backups/sd_before_mtp_delay/）；菜单恢复非埋点 36,796 `a21bc77f`；MANIFEST `2ebd6368…`。待测。
+* 2026-12-16 22:10 二进制忙等延时补丁导致相机卡死，已全部回退：MenuTouchFull 恢复原版 Plus 11,940 `1630d8b0`，MenuA7C2 恢复原版 v21 36,704 `ae2c12b9`，MANIFEST `c8ab9520…`。放弃在输入钩子里忙等的方案。
