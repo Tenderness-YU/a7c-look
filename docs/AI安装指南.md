@@ -40,7 +40,7 @@
 | `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | **v7p** 6,288 B `7f620a46…`：保持 SHA 原厂 1216B 长度/结构，只把缓冲内容换成 sfxdef 前 1216B（机械默认音改为上次选的音）；probe1 6160 `faf99a43` 备份 `backups/sd_before_v7p/` |
+| `mods/SfxCore.mod` | **probe1** 6,160 B `faf99a43…`：AUTO_ON、长曝一声、不写 SHA；卡上恢复稳定 |
 | `mods/ShutterSound.mod` | **社区原版** 13,732 B `5d1c7eac…`：中文面板（模块开关/快门音效/音量/防抖间隔）；4 字节补丁试验失败（面板 err）已回退 |
 | `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
@@ -299,3 +299,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 13:08 用 SfxCore 之前的 v5 ShutterSoundPlus(preempt18) 重做机械快门声：隐藏行名 14344 `37b4c96e`；MANIFEST `a5427c61…`
 * 2026-12-16 13:12 回退 v5 preempt18 抢占播放试验（机械声仍无法改）：恢复 SfxCore/probe1 6160 faf99a43 + 原版面板，MANIFEST 7999686e。
 * 2026-12-16 13:16 v7p：SHA 保持 1216B 合法结构只换内容，测试面板是否仍命中；MANIFEST `ebcabf54…`
+* 2026-12-16 13:22 机内原厂默认音效替换试验：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` 由 1216B `957ae893` 临时改为固件 `Sha3.bin` 1856B `e932f708`（/usr 已 remount 回 ro）；原文件备份 `out/Sha_factory_original.bin` + 机内 `/setting/a7c_boot/Sha_factory_orig.bin`；卡上 SfxCore 恢复 probe1 `faf99a43`，MANIFEST 7999686e。待用户确认“01机械咔嚓”是否为 Sha3，不对则改 Sha4 `0ef38673` 或恢复原文件。
