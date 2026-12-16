@@ -42,7 +42,7 @@
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | 快门音同步内核 **probe1** 6160 B `faf99a43…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；**不写 SHA**（保持原版扫描/面板可调可试听）；开机只把 8 行写成 `sfxdef` |
 | `mods/ShutterSound.mod` | 社区快门音（v2.1，5d1c7eac…） |
-| `mods/MenuTouchFull.mod` | **触控 v3.5.4（2.03 适配）** 11568 B `26050e55…`：名「触控」（名字段改回中文保持行序），flags `0xC`（**补了 AUTO_ON，默认开启**）；Fn12 最右列、翻页后高亮同步、拍摄/ Fn 左侧参数列表拖动、确认弹窗触控 |
+| `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
@@ -281,3 +281,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * `LookPicker.mod` → 我们源码重编 66884 `2ac742db`：呼出从“全屏任意右滑 dx≥14”改回“左边缘起手 x≤120 + dx≥90 + |dy|≤60 + ≤600ms”；`lp_show(active)` 改 `touch_ready=1`（原来呼出后第一下点击被吞）
 * 备份：`backups/sd_before_mtf354/`（旧 MTF 5104）、`backups/sd_before_lp_gesture/`（旧 LookPicker 66132）；源码备份 `look_picker.c.bak_20261215`
 * 验证：用户实机通过（滤镜左边缘呼出/取景外不误触/呼出即触摸；触控默认 ON）
+* 2026-12-16 11:53 安装 MenuTouchPlus v2.2（11940 `1630d8b0`，名字段「触控」保持行序）；恢复 07:01 定稿后的唯一变化，MANIFEST `287fd2ba…`
