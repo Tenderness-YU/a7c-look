@@ -40,7 +40,7 @@ mkdir -p "$REL_WB" "$(dirname "$REL_OUT")"
 # 注意：xpack 的 gcc 处理不了「中文绝对路径」，先 cd 到源码树、全程相对路径
 FLAGS="-mthumb -mcpu=cortex-a5 -mfpu=vfpv3-d16 -mfloat-abi=softfp -Os -ffreestanding \
 -fno-builtin -nostdlib -nostartfiles -fno-stack-protector -fomit-frame-pointer \
--Wno-unused-parameter -DA7C_FW_203=1 $EXTRA -fpie -fvisibility=hidden"
+-Wno-unused-parameter -DA7C_FW_203=1 -DA7C2_PROBE=1 $EXTRA -fpie -fvisibility=hidden"
 
 "$CC" $FLAGS -c fw202_src/mods/menu_a7c2/menu_a7c2_sfx.c -o "$REL_WB/a.o"
 "$CC" $FLAGS -c fw202_src/mods/menu_a7c2/menu_a7c2_trampoline.S -o "$REL_WB/t.o"

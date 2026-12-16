@@ -24,26 +24,6 @@
  * 汉化后 5 行序：1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 遮罩选项
  * 任一 mod 改名都会改变行序，改名后必须重算这里。*/
 #define A7C2_SC_ROW      2u
-/* v7m 协同：点「快门音效」行时给 SfxCore 发标志，让它把 SHA 临时恢复成原厂，
-   原版面板才能扫描命中；原版 mod 本体不改。 */
-static long a7c2_sc3(long n, long a, long b, long c)
-{
-    register long r0 __asm__("r0") = a;
-    register long r1 __asm__("r1") = b;
-    register long r2 __asm__("r2") = c;
-    register long r7 __asm__("r7") = n;
-    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory");
-    return r0;
-}
-static void a7c2_signal_sfx_panel(void)
-{
-    int fd = (int)a7c2_sc3(5, (long)"/tmp_bt/mods/SFX_PANEL_OPEN", 0x241, 0644);
-    if (fd >= 0) {
-        (void)a7c2_sc3(4, fd, (long)"1", 1);
-        (void)a7c2_sc3(6, fd, 0, 0);
-    }
-}
-
 #define A7C2_ICON_PRIMS  6
 #define A7C2_PANEL_BYTES 0x200u
 #define A7C2_LABEL_BYTES 0x400u
@@ -103,6 +83,7 @@ static void a7c2_signal_sfx_panel(void)
 #define FN_WGT_LOOKUP       (LIBOBJ_REF_BASE + 0x005f05efu)
 #define FN_WGT_INH_MODE     (LIBOBJ_REF_BASE + 0x0062cb0du)
 #define FN_WGT_SET_DISP     (LIBOBJ_REF_BASE + 0x001621bdu) /* LayoutableWidgetBase::setDispState(bool) */
+#define FN_WGT_SET_SELF_DISP (LIBOBJ_REF_BASE + 0x00162087u) /* LayoutableWidgetBase::setSelfDispState(bool) */
 
 /* Verified Sony ILCE-7C FW 2.02 viewUnified2.so (0x155e6000) & CautionConfig.so (0x17000000). */
 #define VU2_REF_BASE        0x155e6000u
@@ -283,6 +264,15 @@ struct a7c2_state {
     uint32_t bk_due;        /* 下一步时间点 */
     uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
     uint32_t sc_row;        /* 插件页里「屏幕校色」的行号（1 基，运行时按行名文本识别；0=没找到） */
+
+    /* ---- 回放遮罩辅助框 overlay ---- */
+    void    *pb_layer;
+    uint32_t pb_layer_id;
+    uint32_t pb_ov_on;
+    uint32_t pb_ov_hash;
+    uint32_t pb_grid_addr;   /* 原生三分线控件地址（ACT_IconGridLine 实例） */
+    uint32_t pb_grid_hidden; /* 1 = 当前被我们隐藏 */
+    uint8_t  pb_panels[12][A7C2_PANEL_BYTES];
 };
 
 _Static_assert(sizeof(struct a7c2_state) <= 81920u, "a7c2_state fits --bss 81920");
@@ -385,7 +375,7 @@ static inline long sc3(long nr, long a0, long a1, long a2) {
     register long r1 __asm__("r1") = a1;
     register long r2 __asm__("r2") = a2;
     register long r7 __asm__("r7") = nr;
-    __asm__ volatile("svc 0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory", "cc");
+    __asm__ volatile("svc 0" : "+r"(r0), "+r"(r1), "+r"(r2), "+r"(r7) : : "memory", "cc", "r3");
     return r0;
 }
 
@@ -662,6 +652,987 @@ static void a7c2_memcpy(void *dst, const void *src, uint32_t n) {
 static uint32_t rd32(uint32_t addr, unsigned off) { return *(const volatile uint32_t *)(addr + off); }
 static unsigned rd8(uint32_t addr, unsigned off) { return *(const volatile uint8_t *)(addr + off); }
 
+/* ================= 回放遮罩辅助框：拍摄记录 + 回放叠加 ================= */
+#define PB_DB_MAX 64
+#define PB_SEEN_MAX 32
+#define PB_MAP_PATH "/tmp/jiritsu/mask_map.txt"
+#define PB_LOG_PATH "/tmp_bt/mods/pb5.log"
+#define PB_CROP_LOG "/tmp_bt/mods/aspect_crop.log"
+
+struct pb_rec {
+    char     nm[13];
+    uint32_t ratio;
+    uint32_t guide;
+    uint32_t style;
+};
+static volatile struct pb_rec pb_db[PB_DB_MAX] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_db_n __attribute__((section(".data.pb"))) = 0;
+/* 删除原图时联动删除 CROP/ 同名裁剪图（通过 libInfraFsys.so 的 Fsys_* 接口） */
+#define PB_FSYS_STAT_SIG0   0x41f0e92du
+#define PB_FSYS_STAT_SIG1   0x4971460eu
+#define PB_FSYS_REMOVE_SIG0 0xf5adb5f0u
+#define PB_FSYS_REMOVE_SIG1 0x49736d8au
+#define PB_FSYS_STAT_OFF    0x1b005u
+#define PB_FSYS_REMOVE_OFF  0x1a1ddu
+#define PB_DQ_MAX 8
+typedef int (*pb_fsys_stat_t)(const char *path, void *buf);
+typedef int (*pb_fsys_remove_t)(const char *path);
+static volatile char pb_dq_nm[PB_DQ_MAX][13] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_dq_due[PB_DQ_MAX] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_dq_retry[PB_DQ_MAX] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_dq_n __attribute__((section(".data.pb"))) = 0;
+static volatile char pb_obs_nm[13] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_obs_active __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_fsys_base __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_fsys_tried __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_del_next_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_orig_ok __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_orig_folder __attribute__((section(".data.pb"))) = 100u;
+static volatile uint32_t pb_drive_ch __attribute__((section(".data.pb"))) = 'B';
+static volatile uint32_t pb_orig_probe_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_probe_di __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_probe_off __attribute__((section(".data.pb"))) = 0;
+static char pb_path_orig[48] __attribute__((section(".data.pb")));
+static char pb_path_crop[32] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_obs_since __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_obs_enq_ms __attribute__((section(".data.pb"))) = 0;
+static volatile unsigned char pb_stat_buf[256] __attribute__((section(".data.pb")));
+static uint32_t pb_find_fsys(void);
+static void pb_del_work(uint32_t now);
+
+static volatile char pb_seen[PB_SEEN_MAX][13] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_seen_n __attribute__((section(".data.pb"))) = 0;
+static volatile char pb_io[2048] __attribute__((section(".data.pb")));
+static volatile uint32_t pb_db_loaded __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cap_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_crop_log_last __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_name_scan_until __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_last_name_hash __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_toggle __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_ratio __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_guide __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_style __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_area __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_cfg_valid __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_ac_base __attribute__((section(".data.pb")));
+static volatile uint32_t pb_ac_scan_ms __attribute__((section(".data.pb")));
+static uint32_t pb_find_ac(void);
+static void pb_overlay_tick(volatile struct a7c2_state *s, uint32_t now);
+
+static int pb_name_ok_any(const volatile char *p) {
+    if (p[0] != 'D' || p[1] != 'S' || p[2] != 'C' || p[8] != '.') return 0;
+    for (int k = 3; k <= 7; k++) if (p[k] < '0' || p[k] > '9') return 0;
+    return (p[9] == 'J' && p[10] == 'P' && p[11] == 'G') ||
+           (p[9] == 'A' && p[10] == 'R' && p[11] == 'W');
+}
+static int pb_name_ok(const volatile char *p) {
+    return pb_name_ok_any(p) && p[9] == 'J';
+}
+static int pb_stem_eq(const volatile char *a, const char *b) {
+    for (int k = 0; k < 8; k++) if (a[k] != b[k]) return 0;
+    return 1;
+}
+static void pb_to_jpg(char out[13], const volatile char *in) {
+    for (int k = 0; k < 12; k++) out[k] = in[k];
+    out[9] = 'J'; out[10] = 'P'; out[11] = 'G'; out[12] = 0;
+}
+static int pb_name_eq(const volatile char *a, const char *b) {
+    for (int k = 0; k < 12; k++) if (a[k] != b[k]) return 0;
+    return 1;
+}
+static void pb_log_raw(const char *buf, int n) {
+#ifdef A7C2_PROBE
+    if (n <= 0) return;
+    long fd = sc3(5, (long)PB_LOG_PATH, 0x441, 0644);
+    if (fd >= 0) { sc3(4, fd, (long)buf, (long)n); sc3(6, fd, 0, 0); }
+#endif
+}
+
+static void pb_log_name(char tag, uint32_t now, const char *nm, uint32_t r, uint32_t g, uint32_t st, uint32_t extra) {
+    char buf[112]; int i = 0;
+    const char hx[] = "0123456789abcdef";
+    buf[i++] = tag; buf[i++] = ' ';
+    for (int j = 7; j >= 0; j--) buf[i++] = hx[(now >> (j * 4)) & 0xFu];
+    buf[i++] = ' ';
+    for (int k = 0; k < 12; k++) buf[i++] = nm[k];
+    buf[i++] = ' ';
+    for (int j = 7; j >= 0; j--) buf[i++] = hx[(extra >> (j * 4)) & 0xFu];
+    buf[i++] = ' '; buf[i++] = (char)('0' + (r & 0xFu));
+    buf[i++] = ' '; buf[i++] = (char)('0' + (g & 0xFu));
+    buf[i++] = ' '; buf[i++] = (char)('0' + (st & 0xFu));
+    buf[i++] = '\n';
+    pb_log_raw(buf, i);
+}
+static int pb_db_find(const char *nm) {
+    uint32_t n = pb_db_n;
+    if (n > PB_DB_MAX) n = PB_DB_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (pb_stem_eq(pb_db[i].nm, nm)) return (int)i;
+    }
+    return -1;
+}
+static int pb_seen_find(const char *nm) {
+    uint32_t n = pb_seen_n;
+    if (n > PB_SEEN_MAX) n = PB_SEEN_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (pb_name_eq(pb_seen[i], nm)) return 1;
+    }
+    return 0;
+}
+static void pb_seen_add(const char *nm) {
+    if (pb_seen_n >= PB_SEEN_MAX) return;
+    for (int k = 0; k < 12; k++) pb_seen[pb_seen_n][k] = nm[k];
+    pb_seen[pb_seen_n][12] = 0;
+    pb_seen_n++;
+}
+static void pb_append_map_file(const char *nm, uint32_t r, uint32_t g, uint32_t st) {
+    char line[24]; int i = 0;
+    for (int k = 0; k < 12; k++) line[i++] = nm[k];
+    line[i++] = ' '; line[i++] = (char)('0' + (r & 0xFu));
+    line[i++] = ' '; line[i++] = (char)('0' + (g & 0xFu));
+    line[i++] = ' '; line[i++] = (char)('0' + (st & 0xFu));
+    line[i++] = '\n';
+    long fd = sc3(5, (long)PB_MAP_PATH, 0x241, 0644);
+    if (fd < 0) fd = sc3(5, (long)PB_MAP_PATH, 0x441, 0644);
+    if (fd >= 0) {
+        sc3(4, fd, (long)line, (long)i);
+        sc3(6, fd, 0, 0);
+    }
+}
+static void pb_db_add(const char *nm, uint32_t r, uint32_t g, uint32_t st, int persist) {
+#ifdef A7C2_PROBE
+    uint32_t now = now_ms();
+#else
+    uint32_t now = 0;
+#endif
+    if (pb_db_find(nm) >= 0) return;
+    if (pb_db_n >= PB_DB_MAX) return;
+    uint32_t idx = pb_db_n;
+    for (int k = 0; k < 12; k++) pb_db[idx].nm[k] = nm[k];
+    pb_db[idx].nm[12] = 0;
+    pb_db[idx].ratio = r;
+    pb_db[idx].guide = g;
+    pb_db[idx].style = st;
+    pb_db_n = idx + 1u;
+    if (persist) {
+        pb_append_map_file(nm, r, g, st);
+        pb_log_name('N', now, nm, r, g, st, 0u);
+    }
+}
+static void pb_load_db(void) {
+    if (pb_db_loaded) return;
+    pb_db_loaded = 1u;
+    pb_db_n = 0;
+    pb_seen_n = 0;
+    long fd = sc3(5, (long)PB_MAP_PATH, 0, 0);
+    if (fd < 0) return;
+    long n = sc3(3, fd, (long)pb_io, 2047);
+    sc3(6, fd, 0, 0);
+    if (n <= 0) return;
+    pb_io[n] = 0;
+    int i = 0;
+    while (i + 18 < n) {
+        char c = pb_io[i];
+        if (c == 'D' && pb_name_ok((const volatile char *)&pb_io[i]) &&
+            pb_io[i + 12] == ' ' && pb_io[i + 13] >= '0' && pb_io[i + 13] <= '9' &&
+            pb_io[i + 14] == ' ' && pb_io[i + 15] >= '0' && pb_io[i + 15] <= '9' &&
+            pb_io[i + 16] == ' ' && pb_io[i + 17] >= '0' && pb_io[i + 17] <= '9') {
+            char nm[13];
+            for (int k = 0; k < 12; k++) nm[k] = pb_io[i + k];
+            nm[12] = 0;
+            uint32_t r = (uint32_t)(pb_io[i + 13] - '0');
+            uint32_t g = (uint32_t)(pb_io[i + 15] - '0');
+            uint32_t st = (uint32_t)(pb_io[i + 17] - '0');
+            pb_db_add(nm, r, g, st, 0);
+            if (!pb_seen_find(nm)) pb_seen_add(nm);
+            i += 19;
+        } else {
+            i++;
+        }
+    }
+}
+static long pb_file_size(const char *path) {
+    long fd = sc3(5, (long)path, 0, 0);
+    if (fd < 0) return -1;
+    long sz = sc3(19, fd, 0, 2);
+    sc3(6, fd, 0, 0);
+    return sz;
+}
+static void pb_scan_ac_names(uint32_t now, int record) {
+    if (!pb_ac_base) return;
+    uint32_t base = pb_ac_base + 0x5d80u;
+    const volatile char *p = (const volatile char *)(uintptr_t)base;
+    for (uint32_t i = 0; i + 12u < 0x3000u; i++) {
+        if (!pb_name_ok(p + i)) continue;
+        char nm[13];
+        for (int k = 0; k < 12; k++) nm[k] = p[i + k];
+        nm[12] = 0;
+        if (!pb_seen_find(nm)) {
+            pb_seen_add(nm);
+            if (record && pb_db_find(nm) < 0) {
+                uint32_t r = pb_cfg_ratio & 0xFu;
+                uint32_t g = pb_cfg_guide & 0xFu;
+                uint32_t st = pb_cfg_style & 0xFu;
+                if (r > 8u) r = 0u;
+                if (g > 2u) g = 1u;
+                if (st > 3u) st = 0u;
+                pb_db_add(nm, r, g, st, 1);
+            }
+        }
+        i += 11u;
+    }
+}
+static void pb_capture_tick(uint32_t now) {
+    pb_load_db();
+    if (!pb_ac_base) {
+        if ((uint32_t)(now - pb_ac_scan_ms) < 1500u) return;
+        pb_ac_scan_ms = now;
+        uint32_t b = pb_find_ac();
+        if (!b) return;
+        pb_ac_base = b;
+        pb_cfg_valid = 0u;
+        pb_crop_log_last = 0xFFFFFFFFu;
+        pb_seen_n = 0u;
+        /* baseline: ignore filenames already present before any new capture */
+        pb_scan_ac_names(now, 0);
+        for (uint32_t i = 0; i < pb_db_n; i++) {
+            char nm[13];
+            for (int k = 0; k < 12; k++) nm[k] = pb_db[i].nm[k];
+            nm[12] = 0;
+            if (!pb_seen_find(nm)) pb_seen_add(nm);
+        }
+    }
+    if ((uint32_t)(now - pb_cap_ms) < 250u) return;
+    pb_cap_ms = now;
+    uint32_t ab = pb_ac_base + 0x5d80u;
+    uint32_t v_toggle = rd32(ab, 0x24u);
+    uint32_t v_ratio  = rd32(ab, 0x28u);
+    uint32_t v_style  = rd32(ab, 0x30u);
+    uint32_t v_guide  = rd32(ab, 0x34u);
+    uint32_t v_area   = rd32(ab, 0x38u);
+    int valid = (v_toggle <= 1u && v_ratio <= 8u && v_style <= 3u && v_guide <= 2u && v_area <= 1u);
+    if (valid) {
+        if (!pb_cfg_valid || v_toggle != pb_cfg_toggle || v_ratio != pb_cfg_ratio ||
+            v_style != pb_cfg_style || v_guide != pb_cfg_guide || v_area != pb_cfg_area) {
+            pb_cfg_toggle = v_toggle; pb_cfg_ratio = v_ratio;
+            pb_cfg_style = v_style; pb_cfg_guide = v_guide; pb_cfg_area = v_area;
+            pb_cfg_valid = 1u;
+        }
+    }
+    long sz = pb_file_size(PB_CROP_LOG);
+    if (sz >= 0) {
+        if (pb_crop_log_last == 0xFFFFFFFFu) {
+            pb_crop_log_last = (uint32_t)sz;
+        } else if ((uint32_t)sz != pb_crop_log_last) {
+            pb_crop_log_last = (uint32_t)sz;
+            pb_name_scan_until = now + 3000u;
+        }
+    }
+    if (pb_name_scan_until && (int32_t)(now - pb_name_scan_until) < 0) {
+        pb_scan_ac_names(now, pb_cfg_valid && pb_cfg_toggle != 0u);
+    } else if (pb_name_scan_until) {
+        pb_name_scan_until = 0u;
+    }
+}
+
+#ifdef A7C2_PROBE
+/* 回放探测探针 v2：日志写 /tmp/jiritsu/pb3.log（相机内置 vfat，拔 USB 后仍在） */
+#define PB2_FN_GET_PB      (0x162a0000u + 0x004a47e1u)
+#define PB2_FN_GET_USB     (0x162a0000u + 0x005b6c41u)
+#define PB2_FN_GET_MENU    (0x162a0000u + 0x004a4025u)
+#define PB2_FN_GET_SPECIAL (0x162a0000u + 0x004a67ddu)
+
+static volatile uint32_t pb_lines __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_init_done __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_has13055 __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_snap_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_last_gate __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_last_pb __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_last_usb __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_last_sec __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb2_pending __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb2_last_scan __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_ac_base __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_ac_scan_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_ac_last0 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_ac_last1 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_ac_last2 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_ac_last3 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_ac_last4 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_ac_last5 __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p0h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p1h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p2h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p3h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p4h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile uint32_t pb_p5h __attribute__((section(".data.pb"))) = 0xFFFFFFFFu;
+static volatile char pb_map_line[192] __attribute__((section(".data.pb")));
+static volatile char pb_map_buf[512] __attribute__((section(".data.pb")));
+static void pb_putc(char *b, int *i, char c) { if (*i < 110) b[(*i)++] = c; }
+static void pb_hex32(char *b, int *i, uint32_t v) {
+    const char h[] = "0123456789abcdef";
+    for (int k = 7; k >= 0; k--) pb_putc(b, i, h[(v >> (k * 4)) & 0xFu]);
+}
+static void pb_line(char tag, uint32_t a, uint32_t b, uint32_t c, uint32_t d,
+                    uint32_t e, uint32_t f, uint32_t g, uint32_t h2) {
+    char buf[112]; int i = 0;
+    if (pb_lines >= 6000u) return;
+    pb_lines++;
+    pb_putc(buf, &i, tag);
+    uint32_t vs[8] = { a, b, c, d, e, f, g, h2 };
+    for (int k = 0; k < 8; k++) { pb_putc(buf, &i, ' '); pb_hex32(buf, &i, vs[k]); }
+    pb_putc(buf, &i, '\n');
+    long fd = sc3(5, (long)"/tmp/jiritsu/pb5.log", 0x441, 0644);
+    if (fd >= 0) { sc3(4, fd, (long)buf, (long)i); sc3(6, fd, 0, 0); }
+}
+static void pb_sline(uint32_t now, uint32_t addr, const char *nm) {
+    char buf[64]; int i = 0;
+    if (pb_lines >= 6000u) return;
+    pb_lines++;
+    pb_putc(buf, &i, 'S'); pb_putc(buf, &i, ' ');
+    pb_hex32(buf, &i, now); pb_putc(buf, &i, ' ');
+    pb_hex32(buf, &i, addr); pb_putc(buf, &i, ' ');
+    for (int k = 0; k < 12 && nm[k]; k++) pb_putc(buf, &i, nm[k]);
+    pb_putc(buf, &i, '\n');
+    long fd = sc3(5, (long)"/tmp/jiritsu/pb5.log", 0x441, 0644);
+    if (fd >= 0) { sc3(4, fd, (long)buf, (long)i); sc3(6, fd, 0, 0); }
+}
+static int pb_contains(const char *line, int n, const char *needle) {
+    int m = 0; while (needle[m]) m++;
+    for (int i = 0; i + m <= n; i++) {
+        int j = 0; while (j < m && line[i + j] == needle[j]) j++;
+        if (j == m) return 1;
+    }
+    return 0;
+}
+static void pb2_scan_region(uint32_t lo, uint32_t hi, uint32_t now, uint32_t *cnt, uint32_t *bytes) {
+    if (hi <= lo || hi - lo > 8u * 1024u * 1024u) return;
+    *bytes += hi - lo;
+    for (uint32_t a = lo; a + 12u <= hi; a++) {
+        const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)a;
+        if (p[0] != 'D' || p[1] != 'S' || p[2] != 'C') continue;
+        if (p[3] < '0' || p[3] > '9' || p[4] < '0' || p[4] > '9' ||
+            p[5] < '0' || p[5] > '9' || p[6] < '0' || p[6] > '9' ||
+            p[7] < '0' || p[7] > '9' || p[8] != '.') continue;
+        if (!((p[9] == 'J' && p[10] == 'P' && p[11] == 'G') ||
+              (p[9] == 'A' && p[10] == 'R' && p[11] == 'W'))) continue;
+        char nm[13]; nm[12] = 0;
+        for (int k = 0; k < 12; k++) nm[k] = (char)p[k];
+        (*cnt)++;
+        if (*cnt <= 64u) pb_sline(now, a, nm);
+        a += 11u;
+    }
+}
+static void pb2_scan(void) {
+    uint32_t now = now_ms();
+    uint32_t cnt = 0, bytes = 0;
+    char line[192];
+    int ll = 0;
+    long fd = sc3(5, (long)"/proc/self/maps", 0, 0);
+    if (fd < 0) return;
+    char rb[512];
+    long n = 0;
+    while ((n = sc3(3, fd, (long)rb, 512)) > 0) {
+        for (long k = 0; k < n; k++) {
+            char c = rb[k];
+            if (c == '\n') {
+                line[ll] = 0;
+                if (ll > 10) {
+                    uint32_t lo = 0, hi = 0; int i = 0;
+                    while (i < ll && line[i] != '-') {
+                        char ch = line[i]; int v = -1;
+                        if (ch >= '0' && ch <= '9') v = ch - '0';
+                        else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                        if (v < 0) break; lo = (lo << 4) | (uint32_t)v; i++;
+                    }
+                    if (i < ll && line[i] == '-') {
+                        i++;
+                        while (i < ll && line[i] != ' ') {
+                            char ch = line[i]; int v = -1;
+                            if (ch >= '0' && ch <= '9') v = ch - '0';
+                            else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                            if (v < 0) break; hi = (hi << 4) | (uint32_t)v; i++;
+                        }
+                    }
+                    if (hi > lo && i + 4 < ll) {
+                        while (i < ll && line[i] == ' ') i++;
+                        int rw = (line[i] == 'r' && line[i + 1] == 'w' && line[i + 3] == 'p');
+                        if (rw) {
+                            int want = pb_contains(line, ll, "libObj.so") ||
+                                       pb_contains(line, ll, "viewUnified2.so") ||
+                                       pb_contains(line, ll, "viewUnified6.so") ||
+                                       pb_contains(line, ll, "[heap]") ||
+                                       pb_contains(line, ll, "[stack]") ||
+                                       (lo >= 0x1c9c1000u && hi <= 0x1ce15000u) ||
+                                       (lo >= 0x1c200000u && hi <= 0x1c300000u);
+                            if (want) pb2_scan_region(lo, hi, now, &cnt, &bytes);
+                        }
+                    }
+                }
+                ll = 0;
+            } else if (ll < 190) {
+                line[ll++] = c;
+            }
+        }
+    }
+    sc3(6, fd, 0, 0);
+    pb_line('E', now, cnt, bytes, 0, 0, 0, 0, 0);
+}
+static int pb2_pb(void) { return ((int (*)(void))PB2_FN_GET_PB)(); }
+static int pb2_usb(void) { return ((int (*)(void))PB2_FN_GET_USB)(); }
+static int pb2_menu(void) { return ((int (*)(void))PB2_FN_GET_MENU)(); }
+static int pb2_special(void) { return ((int (*)(void))PB2_FN_GET_SPECIAL)(); }
+
+static void pb_nline(uint32_t now, uint32_t addr, const char *nm) {
+    char buf[72]; int i = 0;
+    if (pb_lines >= 6000u) return;
+    pb_lines++;
+    pb_putc(buf, &i, 'P'); pb_putc(buf, &i, ' ');
+    pb_hex32(buf, &i, now); pb_putc(buf, &i, ' ');
+    pb_hex32(buf, &i, addr); pb_putc(buf, &i, ' ');
+    for (int k = 0; k < 12 && nm[k]; k++) pb_putc(buf, &i, nm[k]);
+    pb_putc(buf, &i, '\n');
+    long fd = sc3(5, (long)"/tmp/jiritsu/pb5.log", 0x441, 0644);
+    if (fd >= 0) { sc3(4, fd, (long)buf, (long)i); sc3(6, fd, 0, 0); }
+}
+static uint32_t pb_name_hash(const char *nm) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < 12; i++) { h ^= (uint8_t)nm[i]; h *= 16777619u; }
+    return h;
+}
+static void pb_check_names(uint32_t now) {
+    const uint32_t addrs[6] = { 0x00167abau, 0x00167bcbu, 0x00271ed3u,
+                                0x0027c38fu, 0x001715b6u, 0x001c26cb74u };
+    volatile uint32_t *hs[6] = { &pb_p0h, &pb_p1h, &pb_p2h, &pb_p3h, &pb_p4h, &pb_p5h };
+    for (int n = 0; n < 6; n++) {
+        const volatile char *p = (const volatile char *)(uintptr_t)addrs[n];
+        if (p[0] != 'D' || p[1] != 'S' || p[2] != 'C') continue;
+        if (p[3] < '0' || p[3] > '9' || p[4] < '0' || p[4] > '9' ||
+            p[5] < '0' || p[5] > '9' || p[6] < '0' || p[6] > '9' ||
+            p[7] < '0' || p[7] > '9' || p[8] != '.') continue;
+        if (!((p[9] == 'J' && p[10] == 'P' && p[11] == 'G') ||
+              (p[9] == 'A' && p[10] == 'R' && p[11] == 'W'))) continue;
+        char nm[12];
+        for (int k = 0; k < 12; k++) nm[k] = p[k];
+        uint32_t h = pb_name_hash(nm);
+        if (h != *hs[n]) {
+            *hs[n] = h;
+            pb_nline(now, addrs[n], nm);
+        }
+    }
+}
+static int pb_mem_eq18(const volatile char *p, const char *s) {
+    for (int i = 0; i < 18; i++) if (p[i] != s[i]) return 0;
+    return 1;
+}
+static uint32_t pb_find_ac(void) {
+    char *line = (char *)pb_map_line;
+    int ll = 0;
+    long fd = sc3(5, (long)"/proc/self/maps", 0, 0);
+    if (fd < 0) return 0u;
+    char *rb = (char *)pb_map_buf;
+    long n = 0;
+    uint32_t found = 0u;
+    while ((n = sc3(3, fd, (long)rb, 512)) > 0 && !found) {
+        for (long k = 0; k < n; k++) {
+            char c = rb[k];
+            if (c == '\n') {
+                line[ll] = 0;
+                if (ll > 12) {
+                    uint32_t lo = 0, hi = 0; int i = 0;
+                    while (i < ll && line[i] != '-') {
+                        char ch = line[i]; int v = -1;
+                        if (ch >= '0' && ch <= '9') v = ch - '0';
+                        else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                        if (v < 0) break; lo = (lo << 4) | (uint32_t)v; i++;
+                    }
+                    if (i < ll && line[i] == '-') {
+                        i++;
+                        while (i < ll && line[i] != ' ') {
+                            char ch = line[i]; int v = -1;
+                            if (ch >= '0' && ch <= '9') v = ch - '0';
+                            else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                            if (v < 0) break; hi = (hi << 4) | (uint32_t)v; i++;
+                        }
+                    }
+                    if (hi > lo && hi - lo >= 0x5d80u && hi - lo <= 0x40000u && i + 4 < ll) {
+                        while (i < ll && line[i] == ' ') i++;
+                        int rwx = (line[i] == 'r' && line[i + 1] == 'w' && line[i + 2] == 'x');
+                        if (rwx) {
+                            uint32_t span = hi - lo;
+                            for (uint32_t off = 0u; off + 0x5a36u <= span && !found; off += 0x1000u) {
+                                const volatile char *p = (const volatile char *)(uintptr_t)(lo + off + 0x5a23u);
+                                if (pb_mem_eq18(p, "A7C_ASPECT_MASK_V1")) found = lo + off;
+                            }
+                        }
+                    }
+                }
+                ll = 0;
+            } else if (ll < 190) {
+                line[ll++] = c;
+            }
+        }
+    }
+    sc3(6, fd, 0, 0);
+    return found;
+}
+
+/* ---- 删除原图联动删除 CROP/ 同名裁剪图 ---- */
+static int pb_hexv(char ch) {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    return -1;
+}
+static uint32_t pb_find_fsys(void) {
+    char *line = (char *)pb_map_line;
+    int ll = 0;
+    long fd = sc3(5, (long)"/proc/self/maps", 0, 0);
+    if (fd < 0) return 0u;
+    char *rb = (char *)pb_map_buf;
+    long n = 0;
+    uint32_t out = 0u;
+    while ((n = sc3(3, fd, (long)rb, 512)) > 0 && !out) {
+        for (long k = 0; k < n; k++) {
+            char c = rb[k];
+            if (c == '\n') {
+                line[ll] = 0;
+                if (ll > 24 && pb_contains(line, ll, "libInfraFsys.so")) {
+                    int i = 0;
+                    uint32_t lo = 0;
+                    while (i < ll && line[i] != '-') {
+                        int v = pb_hexv(line[i]); if (v < 0) break;
+                        lo = (lo << 4) | (uint32_t)v; i++;
+                    }
+                    if (i < ll && line[i] == '-') {
+                        i++;
+                        while (i < ll && line[i] != ' ') i++;
+                        while (i < ll && line[i] == ' ') i++;
+                        while (i < ll && line[i] != ' ') i++; /* perms */
+                        while (i < ll && line[i] == ' ') i++;
+                        uint32_t foff = 0;
+                        while (i < ll && line[i] != ' ') {
+                            int v = pb_hexv(line[i]); if (v < 0) break;
+                            foff = (foff << 4) | (uint32_t)v; i++;
+                        }
+                        uint32_t base = lo - foff;
+                        uint32_t magic = *(const volatile uint32_t *)(uintptr_t)base;
+                        uint32_t s0 = *(const volatile uint32_t *)(uintptr_t)(base + 0x1a1dcu);
+                        uint32_t s1 = *(const volatile uint32_t *)(uintptr_t)(base + 0x1a1e0u);
+                        uint32_t st0 = *(const volatile uint32_t *)(uintptr_t)(base + 0x1b004u);
+                        uint32_t st1 = *(const volatile uint32_t *)(uintptr_t)(base + 0x1b008u);
+                        if (magic == 0x464c457fu &&
+                            s0 == PB_FSYS_REMOVE_SIG0 && s1 == PB_FSYS_REMOVE_SIG1 &&
+                            st0 == PB_FSYS_STAT_SIG0 && st1 == PB_FSYS_STAT_SIG1) {
+                            out = base;
+                        }
+                    }
+                }
+                ll = 0;
+            } else if (ll < 190) {
+                line[ll++] = c;
+            }
+        }
+    }
+    sc3(6, fd, 0, 0);
+    return out;
+}
+static void pb_make_orig(char *dst, uint32_t folder, const char *nm) {
+    int i = 0;
+    char d = (char)pb_drive_ch;
+    if (d < 'A' || d > 'D') d = 'B';
+    dst[i++] = d; dst[i++] = ':';
+    static const char p0[] = "/DCIM/";
+    for (int k = 0; p0[k]; k++) dst[i++] = p0[k];
+    uint32_t v = folder;
+    uint32_t h = 0u, t = 0u;
+    while (v >= 100u) { v -= 100u; h++; }
+    while (v >= 10u) { v -= 10u; t++; }
+    dst[i++] = (char)('0' + (h & 0xFu));
+    dst[i++] = (char)('0' + (t & 0xFu));
+    dst[i++] = (char)('0' + (v & 0xFu));
+    static const char p1[] = "MSDCF/";
+    for (int k = 0; p1[k]; k++) dst[i++] = p1[k];
+    for (int k = 0; k < 12; k++) dst[i++] = nm[k];
+    dst[i] = 0;
+}
+static void pb_make_crop(char *dst, const char *nm) {
+    int i = 0;
+    char d = (char)pb_drive_ch;
+    if (d < 'A' || d > 'D') d = 'B';
+    dst[i++] = d; dst[i++] = ':';
+    static const char p[] = "/CROP/";
+    for (int k = 0; p[k]; k++) dst[i++] = p[k];
+    for (int k = 0; k < 12; k++) dst[i++] = nm[k];
+    dst[i] = 0;
+}
+
+static void pb_dq_pop(uint32_t idx) {
+    uint32_t n = pb_dq_n;
+    if (n > PB_DQ_MAX) n = PB_DQ_MAX;
+    if (idx >= n) return;
+    for (uint32_t i = idx; i + 1u < n; i++) {
+        for (int k = 0; k < 13; k++) pb_dq_nm[i][k] = pb_dq_nm[i + 1u][k];
+        pb_dq_due[i] = pb_dq_due[i + 1u];
+        pb_dq_retry[i] = pb_dq_retry[i + 1u];
+    }
+    n--;
+    pb_dq_n = n;
+}
+static void pb_dq_enqueue(const char *nm, uint32_t now, uint32_t delay) {
+    if (!pb_name_ok_any((const volatile char *)nm)) return;
+    char jm[13]; pb_to_jpg(jm, (const volatile char *)nm);
+    uint32_t n = pb_dq_n;
+    if (n > PB_DQ_MAX) n = PB_DQ_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (pb_name_eq(pb_dq_nm[i], jm)) return;
+    }
+    if (n >= PB_DQ_MAX) {
+        pb_dq_pop(0u);
+        n = PB_DQ_MAX - 1u;
+    }
+    for (int k = 0; k < 13; k++) pb_dq_nm[n][k] = jm[k];
+    pb_dq_due[n] = now + delay;
+    pb_dq_retry[n] = 0u;
+    pb_dq_n = n + 1u;
+}
+static void pb_db_rewrite(void) {
+    long fd = sc3(5, (long)PB_MAP_PATH, 0x241, 0644);
+    if (fd < 0) return;
+    uint32_t n = pb_db_n;
+    if (n > PB_DB_MAX) n = PB_DB_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        char line[24]; int p = 0;
+        for (int k = 0; k < 12; k++) line[p++] = pb_db[i].nm[k];
+        line[p++] = ' '; line[p++] = (char)('0' + (pb_db[i].ratio & 0xFu));
+        line[p++] = ' '; line[p++] = (char)('0' + (pb_db[i].guide & 0xFu));
+        line[p++] = ' '; line[p++] = (char)('0' + (pb_db[i].style & 0xFu));
+        line[p++] = '\n';
+        sc3(4, fd, (long)line, (long)p);
+    }
+    sc3(6, fd, 0, 0);
+}
+static void pb_db_remove(const char *nm) {
+    int idx = pb_db_find(nm);
+    if (idx < 0) return;
+    uint32_t n = pb_db_n;
+    if (n > PB_DB_MAX) n = PB_DB_MAX;
+    for (uint32_t i = (uint32_t)idx; i + 1u < n; i++) {
+        for (int k = 0; k < 13; k++) pb_db[i].nm[k] = pb_db[i + 1u].nm[k];
+        pb_db[i].ratio = pb_db[i + 1u].ratio;
+        pb_db[i].guide = pb_db[i + 1u].guide;
+        pb_db[i].style = pb_db[i + 1u].style;
+    }
+    if (n) n--;
+    pb_db_n = n;
+    pb_db_rewrite();
+}
+static void pb_del_observe(uint32_t now) {
+    uint32_t gate = rd32(LIBOBJ_REF_BASE + 0x13E90D0u, 0);
+    int pb = pb2_pb();
+    int active = 0;
+    char cur[13];
+    if (gate == 0x100u && pb == 1) {
+        const volatile char *p = (const volatile char *)(uintptr_t)0x00167abau;
+        if (pb_name_ok_any(p)) {
+            for (int k = 0; k < 12; k++) cur[k] = p[k];
+            cur[12] = 0;
+            active = 1;
+        }
+    }
+    if (active) {
+        if (pb_obs_active && !pb_name_eq(pb_obs_nm, cur)) {
+            char old[13];
+            for (int k = 0; k < 13; k++) old[k] = pb_obs_nm[k];
+            pb_dq_enqueue(old, now, 150u);
+            pb_obs_since = now;
+        }
+        if (!pb_obs_active) pb_obs_since = now;
+        for (int k = 0; k < 13; k++) pb_obs_nm[k] = cur[k];
+        pb_obs_active = 1u;
+        /* 兼容“删掉最后一张后画面停在旧文件名”的情况：同一张遮罩照片停留数秒也复查一次 */
+        if ((uint32_t)(now - pb_obs_since) >= 3000u &&
+            (uint32_t)(now - pb_obs_enq_ms) >= 6000u) {
+            pb_obs_enq_ms = now;
+            pb_dq_enqueue(cur, now, 0u);
+        }
+    } else if (pb_obs_active) {
+        char old[13];
+        for (int k = 0; k < 13; k++) old[k] = pb_obs_nm[k];
+        pb_obs_active = 0u;
+        pb_dq_enqueue(old, now, 150u);
+    }
+}
+/* 删除原图后，AspectCrop 会把上一张当成新照片重新裁切；同步它的已处理目标并取消等待 */
+static void pb_suppress_ac_recrop(const char *nm, pb_fsys_stat_t fstat) {
+    if (!pb_ac_base) return;
+    uint32_t ab = pb_ac_base + 0x5d80u;
+    volatile char *tgt = (volatile char *)(uintptr_t)(ab + 0x128u);
+    for (int k = 0; k < 12; k++) if (tgt[k] != nm[k]) return;
+    char nx[13]; int have = 0;
+    if (pb_obs_active && pb_name_ok_any(pb_obs_nm) && !pb_stem_eq(pb_obs_nm, nm)) {
+        pb_to_jpg(nx, pb_obs_nm); have = 1;
+    }
+    if (!have) {
+        int v = 0;
+        for (int k = 3; k <= 7; k++) v = v * 10 + (nm[k] - '0');
+        char c[13];
+        for (int k = 0; k < 13; k++) c[k] = nm[k];
+        static const int pw[5] = { 10000, 1000, 100, 10, 1 };
+        for (int step = 0; step < 12; step++) {
+            v--;
+            if (v <= 0) break;
+            int x = v;
+            for (int k = 0; k < 5; k++) {
+                int d = 0;
+                while (x >= pw[k]) { x -= pw[k]; d++; }
+                c[3 + k] = (char)('0' + d);
+            }
+            pb_make_orig(pb_path_orig, pb_orig_folder, c);
+            if (fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf) == 0) {
+                for (int k = 0; k < 13; k++) nx[k] = c[k];
+                have = 1; break;
+            }
+        }
+    }
+    volatile unsigned char *st = (volatile unsigned char *)(uintptr_t)(ab + 0xa4u);
+    if (*st == 1u) { *st = 0; st[1] = 0; st[2] = 0; st[3] = 0; }
+    *(volatile unsigned char *)(uintptr_t)(ab + 0x105u) = 1u;
+    if (!have) return;
+    for (int k = 0; k < 32; k++) tgt[k] = 0;
+    for (int k = 0; k < 12; k++) tgt[k] = nx[k];
+}
+static void pb_del_work(uint32_t now) {
+    if (!pb_fsys_base) {
+        if (!pb_fsys_tried || (uint32_t)(now - pb_fsys_tried) >= 3000u) {
+            pb_fsys_tried = now ? now : 1u;
+            pb_fsys_base = pb_find_fsys();
+        }
+        if (!pb_fsys_base) return;
+    }
+    uint32_t base = pb_fsys_base;
+    pb_fsys_stat_t fstat = (pb_fsys_stat_t)(uintptr_t)(base + PB_FSYS_STAT_OFF);
+    pb_fsys_remove_t fremove = (pb_fsys_remove_t)(uintptr_t)(base + PB_FSYS_REMOVE_OFF);
+    /* 首次使用前确认盘符和 DCIM 子目录：每次只试一个候选，避免长时间占用 UI 线程 */
+    if (!pb_orig_ok) {
+        if (!pb_obs_active) return;
+        if (pb_orig_probe_ms && (int32_t)(now - pb_orig_probe_ms) < 0) return;
+        pb_orig_probe_ms = now + 500u;
+        uint32_t di = pb_probe_di;
+        uint32_t off = pb_probe_off;
+        if (di >= 4u) { di = 0u; off = 0u; }
+        static const char drv[4] = { 'B', 'A', 'C', 'D' };
+        pb_drive_ch = (uint32_t)(unsigned char)drv[di];
+        uint32_t d = 100u + off;
+        off++;
+        if (off >= 10u) { off = 0u; di++; if (di >= 4u) di = 0u; }
+        pb_probe_di = di; pb_probe_off = off;
+        char probe[13];
+        for (int k = 0; k < 13; k++) probe[k] = pb_obs_nm[k];
+        pb_make_orig(pb_path_orig, d, probe);
+        int pr = fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf);
+        if (pr == 0) {
+            pb_orig_ok = 1u;
+            pb_orig_folder = d;
+            pb_log_name('V', now, probe, (uint32_t)d, (uint32_t)pb_drive_ch, 0u, 0u);
+        }
+        return;
+    }
+    uint32_t n = pb_dq_n;
+    if (!n) return;
+    if (n > PB_DQ_MAX) { n = PB_DQ_MAX; pb_dq_n = n; }
+
+    if ((int32_t)(now - pb_del_next_ms) < 0) return;
+    int idx = -1;
+    for (uint32_t i = 0; i < n; i++) {
+        if ((int32_t)(now - pb_dq_due[i]) >= 0) { idx = (int)i; break; }
+    }
+    if (idx < 0) return;
+    char nm[13];
+    for (int k = 0; k < 13; k++) nm[k] = pb_dq_nm[idx][k];
+    pb_make_orig(pb_path_orig, pb_orig_folder, nm);
+    pb_make_crop(pb_path_crop, nm);
+    pb_del_next_ms = now + 100u;
+    int r1 = fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf);
+    if (r1 == 0) {
+        /* 原图还在：只是普通翻页，不动 CROP */
+        pb_dq_pop((uint32_t)idx);
+        return;
+    }
+    pb_suppress_ac_recrop(nm, fstat);
+    int r2 = fstat(pb_path_crop, (void *)(uintptr_t)pb_stat_buf);
+    if (r2 != 0) {
+        if (pb_db_find(nm) >= 0) pb_log_name('G', now, nm, 0u, (uint32_t)r1, (uint32_t)r2, 0u);
+        pb_db_remove(nm);
+        pb_dq_pop((uint32_t)idx);
+        return;
+    }
+    int rr = fremove(pb_path_crop);
+    if (rr == 0) {
+        pb_log_name('K', now, nm, 0u, 0u, 0u, 0u);
+        pb_db_remove(nm);
+        pb_dq_pop((uint32_t)idx);
+    } else {
+        uint32_t rt = pb_dq_retry[idx] + 1u;
+        pb_dq_retry[idx] = rt;
+        pb_log_name('X', now, nm, rt, (uint32_t)rr, 0u, 0u);
+        if (rt >= 4u) pb_dq_pop((uint32_t)idx);
+        else pb_dq_due[idx] = now + 2000u;
+    }
+}
+/* 原生三分线控件（ACT_IconGridLine）vtable：viewUnified2 基址固定 0x162a0000。
+ * 拍摄界面激活时在 [heap] 里只有一个实例，第一字就是该 vtable 指针。 */
+#define PB_GRID_VPTR 0x16e01f50u
+static volatile uint32_t pb_gscan_pos __attribute__((section(".data.pb")));
+static volatile uint32_t pb_gscan_end __attribute__((section(".data.pb")));
+static volatile uint32_t pb_gscan_next __attribute__((section(".data.pb")));
+/* 每次只扫 2MB，避免在 UI 刷新线程里长时间阻塞导致卡顿/看门狗重启。 */
+static uint32_t pb_grid_scan_step(void) {
+    char *line = (char *)pb_map_line;
+    int ll = 0;
+    uint32_t pos = pb_gscan_pos, end = pb_gscan_end;
+    if (pos >= end) {
+        uint32_t threshold = pb_gscan_next;
+        uint32_t firstlo = 0u, firsthi = 0u, flo = 0u, fhi = 0u;
+        long fd = sc3(5, (long)"/proc/self/maps", 0, 0);
+        if (fd < 0) return 0u;
+        char *rb = (char *)pb_map_buf;
+        long n = 0;
+        while ((n = sc3(3, fd, (long)rb, 512)) > 0 && !flo) {
+            for (long k = 0; k < n; k++) {
+                char c = rb[k];
+                if (c == '\n') {
+                    line[ll] = 0;
+                    if (ll > 12) {
+                        uint32_t lo = 0, hi = 0; int i = 0;
+                        while (i < ll && line[i] != '-') {
+                            char ch = line[i]; int v = -1;
+                            if (ch >= '0' && ch <= '9') v = ch - '0';
+                            else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                            if (v < 0) break; lo = (lo << 4) | (uint32_t)v; i++;
+                        }
+                        if (i < ll && line[i] == '-') {
+                            i++;
+                            while (i < ll && line[i] != ' ') {
+                                char ch = line[i]; int v = -1;
+                                if (ch >= '0' && ch <= '9') v = ch - '0';
+                                else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+                                if (v < 0) break; hi = (hi << 4) | (uint32_t)v; i++;
+                            }
+                        }
+                        if (hi > lo && hi - lo <= 0x800000u && i + 4 < ll) {
+                            while (i < ll && line[i] == ' ') i++;
+                            int rwp = (line[i] == 'r' && line[i + 1] == 'w' && line[i + 3] == 'p');
+                            if (rwp && !pb_contains(line, ll, "/dev/mem")) {
+                                if (!firstlo) { firstlo = lo; firsthi = hi; }
+                                if (lo >= threshold) { flo = lo; fhi = hi; }
+                            }
+                        }
+                    }
+                    ll = 0;
+                } else if (ll < 190) {
+                    line[ll++] = c;
+                }
+            }
+        }
+        sc3(6, fd, 0, 0);
+        if (!flo) { flo = firstlo; fhi = firsthi; }
+        if (!flo) { pb_gscan_next = 0u; return 0u; }
+        pos = flo; end = fhi;
+        pb_gscan_pos = pos;
+        pb_gscan_end = end;
+    }
+    uint32_t chunk_end = pos + 0x200000u;
+    if (chunk_end > end || chunk_end < pos) chunk_end = end;
+    uint32_t found = 0u;
+    for (uint32_t a = pos; a + 4u <= chunk_end; a += 4u) {
+        if (rd32(a, 0u) == PB_GRID_VPTR) { found = a; break; }
+    }
+    if (found) {
+        pb_gscan_pos = pb_gscan_end = 0u;
+        pb_gscan_next = 0u;
+        return found;
+    }
+    pb_gscan_pos = chunk_end;
+    pb_gscan_next = chunk_end;
+    if (chunk_end >= end) {
+        pb_gscan_pos = pb_gscan_end = 0u;
+        pb_gscan_next = end;
+    }
+    return 0u;
+}
+static void pb_native_grid_tick(volatile struct a7c2_state *s, uint32_t gate, int menu) {
+    int shooting = (gate != 0x100u && menu == 0 && !s->visible);
+    int want_hide = shooting && pb_cfg_valid && pb_cfg_toggle == 1u && pb_cfg_guide == 2u;
+    if (s->pb_grid_addr && rd32(s->pb_grid_addr, 0u) != PB_GRID_VPTR) {
+        s->pb_grid_addr = 0u;
+        s->pb_grid_hidden = 0u;
+        pb_gscan_pos = pb_gscan_end = 0u;
+        pb_gscan_next = 0u;
+    }
+    if (!shooting) {
+        if (s->pb_grid_hidden && s->pb_grid_addr) {
+            ((void (*)(void *, int))FN_WGT_SET_SELF_DISP)((void *)(uintptr_t)s->pb_grid_addr, 1);
+            ((void (*)(void *, int))FN_WGT_SET_DISP)((void *)(uintptr_t)s->pb_grid_addr, 1);
+        }
+        s->pb_grid_hidden = 0u;
+        return;
+    }
+    if (!s->pb_grid_addr) {
+        s->pb_grid_addr = pb_grid_scan_step();
+        if (!s->pb_grid_addr) return;
+    }
+    /* 显示状态有两处：+0x15c 有效显示（setDispState）与 +0x15d 自身显示
+     * （setSelfDispState）。遮罩/AspectCrop 会把后者清 0，所以两处都要纠偏。 */
+    uint32_t want = want_hide ? 0u : 1u;
+    uint32_t cur = rd32(s->pb_grid_addr, 0x15cu);
+    if ((cur & 0xFFu) != want) {
+        ((void (*)(void *, int))FN_WGT_SET_DISP)((void *)(uintptr_t)s->pb_grid_addr, (int)want);
+    }
+    if (((cur >> 8) & 0xFFu) != want) {
+        ((void (*)(void *, int))FN_WGT_SET_SELF_DISP)((void *)(uintptr_t)s->pb_grid_addr, (int)want);
+    }
+    s->pb_grid_hidden = want_hide ? 1u : 0u;
+}
+static void pb_ac_tick(uint32_t now) {
+    if (!pb_ac_base) {
+        if ((uint32_t)(now - pb_ac_scan_ms) < 1000u) return;
+        pb_ac_scan_ms = now;
+        uint32_t b = pb_find_ac();
+        if (!b) return;
+        pb_ac_base = b;
+        pb_ac_last0 = pb_ac_last1 = pb_ac_last2 = pb_ac_last3 = pb_ac_last4 = pb_ac_last5 = 0xFFFFFFFFu;
+    }
+    uint32_t b = pb_ac_base;
+    uint32_t v0 = rd32(b, 0x1cu);
+    uint32_t v1 = rd32(b, 0x24u);
+    uint32_t v2 = rd32(b, 0x28u);
+    uint32_t v3 = rd32(b, 0x30u);
+    uint32_t v4 = rd32(b, 0x34u);
+    uint32_t v5 = rd32(b, 0x38u);
+    if ((v0|v1|v2|v3|v4|v5) != (pb_ac_last0|pb_ac_last1|pb_ac_last2|pb_ac_last3|pb_ac_last4|pb_ac_last5) ||
+        v0 != pb_ac_last0 || v1 != pb_ac_last1 || v2 != pb_ac_last2 ||
+        v3 != pb_ac_last3 || v4 != pb_ac_last4 || v5 != pb_ac_last5) {
+        pb_ac_last0 = v0; pb_ac_last1 = v1; pb_ac_last2 = v2;
+        pb_ac_last3 = v3; pb_ac_last4 = v4; pb_ac_last5 = v5;
+    }
+}
+static void pb_init_once(void) {
+    if (pb_init_done) return;
+    pb_init_done = 1u;
+    uint32_t gate = rd32(LIBOBJ_REF_BASE + 0x13E90D0u, 0);
+}
+static void pb_evt(uint32_t id) { (void)id; }
+static void pb_tick(void) {
+    uint32_t now = now_ms();
+    if ((uint32_t)(now - pb_snap_ms) < 250u) return;
+    pb_snap_ms = now;
+    pb_capture_tick(now);
+    pb_overlay_tick(A7C2_STATE, now);
+    pb_del_observe(now);
+    pb_del_work(now);
+}
+#endif
+
 static int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi) {
     if (v < lo) return lo;
     if (v > hi) return hi;
@@ -824,6 +1795,159 @@ static void style_panel(void *w, const unsigned char *fill, const unsigned char 
     ((color_fn)FN_PANEL_SET_COLOR)(w, fill);
     ((size_fn)FN_PANEL_SET_ESIZE)(w, ew, ew);
     if (edge) ((color_fn)FN_PANEL_SET_ECOLOR)(w, edge);
+}
+
+/* 回放时在相册照片上叠加该照片拍摄时的遮罩辅助框 */
+static uint32_t pb_udiv(uint32_t a, uint32_t b) {
+    if (!b) return 0u;
+    uint32_t q = 0u, r = 0u;
+    for (int i = 31; i >= 0; i--) {
+        r = (r << 1) | ((a >> i) & 1u);
+        if (r >= b) { r -= b; q |= (1u << i); }
+    }
+    return q;
+}
+static const unsigned short PB_RAT_NUM[9] = {17, 65, 239, 47, 7, 7, 5, 4, 9};
+static const unsigned short PB_RAT_DEN[9] = { 6, 24, 100, 20, 3, 6, 4, 5, 16};
+static void pb_overlay_tick(volatile struct a7c2_state *s, uint32_t now) {
+    (void)now;
+    if (!s->pb_layer) return;
+    int show = 0, mode = 0;
+    volatile struct pb_rec *rec = 0;
+    int ratio = 0, guide = 0, style = 0;
+    uint32_t gate = rd32(LIBOBJ_REF_BASE + 0x13E90D0u, 0);
+    int pb = pb2_pb();
+    int menu = pb2_menu();
+    if (0) pb_native_grid_tick(s, gate, menu);
+    char nm[13];
+    uint32_t hash = 2166136261u;
+    if (gate == 0x100u && pb == 1 && menu == 0 && !s->visible) {
+        const volatile char *p = (const volatile char *)(uintptr_t)0x00167abau;
+        if (pb_name_ok_any(p)) {
+            for (int k = 0; k < 12; k++) {
+                nm[k] = p[k];
+                hash ^= (uint8_t)nm[k];
+                hash *= 16777619u;
+            }
+            nm[12] = 0;
+            int idx = pb_db_find(nm);
+            if (idx >= 0) {
+                ratio = (int)pb_db[idx].ratio;
+                guide = (int)pb_db[idx].guide;
+                style = (int)pb_db[idx].style;
+                if (ratio >= 0 && ratio <= 8 && guide >= 0 && guide <= 2) {
+                    show = 1;
+                    mode = 1;
+                    hash ^= (uint32_t)ratio * 131u + (uint32_t)guide * 17u + (uint32_t)style * 3u;
+                    hash *= 16777619u;
+                }
+            }
+        }
+    }
+    /* 拍摄界面：遮罩选项已加载且辅线不是「三分线」时，自绘全画幅三分线与原生线对齐，
+     * 这样遮罩开启时仍有三分线（原生线被遮罩隐藏也能共存）；辅线选「三分线」时由遮罩自己画。 */
+    if (!show && menu == 0 && !s->visible && gate != 0x100u &&
+        pb_ac_base && pb_cfg_valid && pb_cfg_guide != 2u) {
+        show = 1;
+        mode = 2;
+        hash = 0x4C495645u;
+    }
+    if (!show) {
+        if (s->pb_ov_on) {
+            ((bool_fn)FN_LAYER_SET_ACTIVE)(s->pb_layer, 0);
+            s->pb_ov_on = 0u;
+            s->pb_ov_hash = 0u;
+        }
+        return;
+    }
+    if (s->pb_ov_on && s->pb_ov_hash == hash) {
+        return;
+    }
+    /* 照片 3:2 显示区：640x427 居中（y=26），首次实测后可微调 */
+    const int X = 0, Y = 26, W = 640, H = 427;
+    static const unsigned char cframe[4] = {255, 255, 255, 240};
+    static const unsigned char cthin[4] = {255, 255, 255, 180};
+    static const unsigned char ctrans[4] = {0, 0, 0, 0};
+    void *p;
+    if (mode == 2) {
+        /* 拍摄界面 3:2 实时取景区域位于屏幕顶部 y=0..426，是原生三分线的画幅范围；
+         * 不能用回放照片居中的 y=26 区域，否则横线会整体下偏 26px。 */
+        const int SX = 0, SY = 0, SW = 640, SH = 426;
+        int x1 = SX + (int)pb_udiv((uint32_t)SW, 3u);
+        int x2 = SX + SW - (int)pb_udiv((uint32_t)SW, 3u);
+        int y1 = SY + (int)pb_udiv((uint32_t)SH, 3u);
+        int y2 = SY + SH - (int)pb_udiv((uint32_t)SH, 3u);
+        p = (void *)s->pb_panels[0]; place_panel(p, x1, SY, 1, SH); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[1]; place_panel(p, x2, SY, 1, SH); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[2]; place_panel(p, SX, y1, SW, 1); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[3]; place_panel(p, SX, y2, SW, 1); style_panel(p, cthin, ctrans, 0.0f);
+        for (int k = 4; k < 12; k++) {
+            p = (void *)s->pb_panels[k]; place_panel(p, 0, 0, 0, 0); style_panel(p, ctrans, ctrans, 0.0f);
+        }
+        s->pb_ov_hash = hash;
+        s->pb_ov_on = 1u;
+        ((bool_fn)FN_LAYER_SET_ACTIVE)(s->pb_layer, 1);
+        return;
+    }
+    uint32_t num = PB_RAT_NUM[ratio], den = PB_RAT_DEN[ratio];
+    int fw, fh;
+    if ((uint32_t)num * (uint32_t)H >= (uint32_t)den * (uint32_t)W) {
+        fw = W;
+        fh = (int)pb_udiv((uint32_t)W * den, num);
+    } else {
+        fh = H;
+        fw = (int)pb_udiv((uint32_t)H * num, den);
+    }
+    if (fw < 4) fw = 4;
+    if (fh < 4) fh = 4;
+    if (fw > W) fw = W;
+    if (fh > H) fh = H;
+    int fx = X + (W - fw) / 2;
+    int fy = Y + (H - fh) / 2;
+    /* 0..3 遮幅压暗（裁切框外四块，先画，避免盖住框线）
+     * style: 0=仅构图框(不压暗), 1=45%亮度(压暗55%), 2=75%亮度(压暗25%), 3=纯黑 */
+    unsigned int dalpha = 0u;
+    if (style == 1) dalpha = 140u;
+    else if (style == 2) dalpha = 64u;
+    else if (style >= 3) dalpha = 255u;
+    unsigned char cdark[4] = {0, 0, 0, (unsigned char)dalpha};
+    if (dalpha) {
+        int top_h = fy - Y;
+        int bot_h = (Y + H) - (fy + fh);
+        int left_w = fx - X;
+        int right_w = (X + W) - (fx + fw);
+        if (top_h < 0) top_h = 0;
+        if (bot_h < 0) bot_h = 0;
+        if (left_w < 0) left_w = 0;
+        if (right_w < 0) right_w = 0;
+        p = (void *)s->pb_panels[0]; place_panel(p, X, Y, W, top_h); style_panel(p, cdark, ctrans, 0.0f);
+        p = (void *)s->pb_panels[1]; place_panel(p, X, fy + fh, W, bot_h); style_panel(p, cdark, ctrans, 0.0f);
+        p = (void *)s->pb_panels[2]; place_panel(p, X, fy, left_w, fh); style_panel(p, cdark, ctrans, 0.0f);
+        p = (void *)s->pb_panels[3]; place_panel(p, fx + fw, fy, right_w, fh); style_panel(p, cdark, ctrans, 0.0f);
+    } else {
+        for (int k = 0; k < 4; k++) {
+            p = (void *)s->pb_panels[k]; place_panel(p, 0, 0, 0, 0); style_panel(p, ctrans, ctrans, 0.0f);
+        }
+    }
+    p = (void *)s->pb_panels[4]; place_panel(p, fx, fy, fw, 2); style_panel(p, cframe, ctrans, 0.0f);
+    p = (void *)s->pb_panels[5]; place_panel(p, fx, fy + fh - 2, fw, 2); style_panel(p, cframe, ctrans, 0.0f);
+    p = (void *)s->pb_panels[6]; place_panel(p, fx, fy, 2, fh); style_panel(p, cframe, ctrans, 0.0f);
+    p = (void *)s->pb_panels[7]; place_panel(p, fx + fw - 2, fy, 2, fh); style_panel(p, cframe, ctrans, 0.0f);
+    if (guide >= 2) {
+        int x1 = fx + (int)pb_udiv((uint32_t)fw, 3u), x2 = fx + (int)pb_udiv((uint32_t)fw * 2u, 3u);
+        int y1 = fy + (int)pb_udiv((uint32_t)fh, 3u), y2 = fy + (int)pb_udiv((uint32_t)fh * 2u, 3u);
+        p = (void *)s->pb_panels[8]; place_panel(p, x1, fy, 1, fh); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[9]; place_panel(p, x2, fy, 1, fh); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[10]; place_panel(p, fx, y1, fw, 1); style_panel(p, cthin, ctrans, 0.0f);
+        p = (void *)s->pb_panels[11]; place_panel(p, fx, y2, fw, 1); style_panel(p, cthin, ctrans, 0.0f);
+    } else {
+        for (int k = 8; k < 12; k++) {
+            p = (void *)s->pb_panels[k]; place_panel(p, 0, 0, 0, 0); style_panel(p, ctrans, ctrans, 0.0f);
+        }
+    }
+    s->pb_ov_hash = hash;
+    s->pb_ov_on = 1u;
+    ((bool_fn)FN_LAYER_SET_ACTIVE)(s->pb_layer, 1);
 }
 
 static void place_label_scaled(void *w, int x, int y, int width, int height,
@@ -1686,6 +2810,10 @@ static void a7c2_tick(void *self) {
     uint32_t now = now_ms();
     if ((now - s->last_tick_ms) < 8u) return;
     s->last_tick_ms = now;
+#ifdef A7C2_PROBE
+    pb_init_once();
+    pb_tick();
+#endif
 
     {
         uint32_t sec = now / 1000u;
@@ -1989,6 +3117,7 @@ static void a7c2_tick(void *self) {
                 if ((unsigned)nr != row_sel && set_selected_index(page_node, (unsigned)nr) == 1) {
                     sync_refresh_rows(menu);
                     s->last_row = 0u;
+                    row_sel = (unsigned)nr;  /* 关键：让同帧 pending_ok 用新行号 */
                 }
             }
         }
@@ -2297,25 +3426,13 @@ static void a7c2_tick(void *self) {
                         if (r >= rows) { need_redraw = 1; return; }
                     }
                     s->focus_col = 2;
-                    if (r + 1u != row_sel) {
-                        if (set_selected_index(page_node, r + 1u) == 1) sync_refresh_rows(menu);
-                    }
-                    uint32_t btn = menu + 0x9350u + r * 0x1118u;
-                    s->sub_orig_val = ((get_u32_fn)FN_LABEL_GET_RESID)((void *)(btn + 0xb60u));
-                    s->sub_enter_ms = now;
+                    /* 冷启动第一次触摸：直接 set_selected_index 后立刻 ENTER 会被原生按旧行执行。
+                       改为下一帧先走方向键(pending_v)把选中行移到目标，再 ENTER。 */
+                    s->pending_v = (int32_t)(r + 1u) - (int32_t)row_sel;
+                    s->pending_ok = 1u;
                     s->last_row = r + 1u;
                     s->mv_row = r;
-                    s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
-                    s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
-                    if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row + 1u)
-                        a7c2_signal_sfx_panel();   /* 快门音效行：让 SfxCore 临时恢复原厂 SHA */
-                    push_key_native(s, KEY_ENTER_PRESS);
-                    if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row) {
-                        /* 屏幕校色这一行：让出屏幕，把面板交给它（实测唯一稳定的做法）*/
-                        s->in_sub = 2;
-                        s->sub_resume_ms = 0u;
-                        a7c2_set_visible(s, 0u, 0);
-                    }
+                    s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);
                     return;
                 }
             }
@@ -2342,6 +3459,7 @@ static void a7c2_teardown(volatile struct a7c2_state *s) {
     a7c2_set_vis_flag(0);
     if (s->layer) ((bool_fn)FN_LAYER_SET_ACTIVE)(s->layer, 0);
     if (s->ticker_layer) ((bool_fn)FN_LAYER_SET_ACTIVE)(s->ticker_layer, 0);
+    if (s->pb_layer) ((bool_fn)FN_LAYER_SET_ACTIVE)(s->pb_layer, 0);
     ((bool_fn)FN_WGT_SET_ANIMATE)((void *)s->ticker_buf, 0);
     for (int i = A7C2_NUM_LABELS - 1; i >= 0; i--) {
         ((unary_fn)FN_LABEL_DTOR)((void *)s->labels[i]);
@@ -2349,14 +3467,19 @@ static void a7c2_teardown(volatile struct a7c2_state *s) {
     for (int i = A7C2_NUM_PANELS - 1; i >= 0; i--) {
         ((unary_fn)FN_PANEL_DTOR)((void *)s->panels[i]);
     }
+    for (int i = 11; i >= 0; i--) {
+        ((unary_fn)FN_PANEL_DTOR)((void *)s->pb_panels[i]);
+    }
     if (s->orig_ticker_vptr) *(uintptr_t **)s->ticker_buf = (uintptr_t *)s->orig_ticker_vptr;
     ((unary_fn)FN_WIDGET_DTOR)((void *)s->ticker_buf);
     a7c2_destroy_layer(s->system, s->layer_id);
     a7c2_destroy_layer(s->system, s->ticker_layer_id);
+    a7c2_destroy_layer(s->system, s->pb_layer_id);
     s->attached = 0;
     s->visible = 0;
     s->layer = 0;
     s->ticker_layer = 0;
+    s->pb_layer = 0;
 }
 
 int a7c2_life(int on) {
@@ -2425,6 +3548,20 @@ int a7c2_life(int on) {
     ((bool_fn)FN_LAYER_SET_CLEAR)(s->ticker_layer, 0);
     ((layer_id_fn)FN_WIDGET_SET_LAYER)((void *)s->ticker_buf, (const uint32_t *)&s->ticker_layer_id);
     ((bool_fn)FN_LAYER_SET_ACTIVE)(s->ticker_layer, 1);
+
+    s->pb_layer_id = ((id_fn)FN_ID_GEN)("A7C2_PB_MASK_V1");
+    a7c2_destroy_layer(sys, s->pb_layer_id);
+    s->pb_layer = ((create_layer_fn)FN_WS_CREATE_LAYER)(sys, (const uint32_t *)&s->pb_layer_id);
+    if (s->pb_layer) {
+        ((bool_fn)FN_LAYER_SET_ACTIVE)(s->pb_layer, 0);
+        ((bool_fn)FN_LAYER_SET_CLEAR)(s->pb_layer, 0);
+        ((unary_fn)FN_LAYER_MOVE_LAST)(s->pb_layer);  /* 仅创建时置顶一次，之后不再 moveLast */
+        for (int i = 0; i < 12; i++) {
+            init_panel((void *)s->pb_panels[i], s->pb_layer_id);
+        }
+    }
+    s->pb_ov_on = 0u;
+    s->pb_ov_hash = 0u;
 
     s->attached = 1;
     s->magic = A7C2_MAGIC;
