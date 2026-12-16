@@ -40,7 +40,7 @@
 | `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | **probe1** 6,160 B `faf99a43…`：AUTO_ON，长曝一声（mask 0x3C），不写 SHA（原版面板可调）；v7f 试验已回退 |
+| `mods/SfxCore.mod` | **v7k** 6,224 B `a5b72ae4…`：v7f 基础上开机写 SHA 时同步 `w[-1]` 长度字段（原版面板扫描第二处比对），保留 mask 0x3C；原版面板 13732 `5d1c7eac` 不改；probe1 6160 `faf99a43` 备份 `backups/sd_before_v7k/` |
 | `mods/ShutterSound.mod` | **社区原版** 13,732 B `5d1c7eac…`：中文面板（模块开关/快门音效/音量/防抖间隔）；4 字节补丁试验失败（面板 err）已回退 |
 | `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
@@ -289,3 +289,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 12:29 撤销自替换快门 mod，恢复社区原版 13732 `5d1c7eac`（中文面板）；MANIFEST `7999686e…`。继续只在原版基础上找持久化方案。
 * 2026-12-16 12:36 原版面板 4 字节补丁试验：ShutterSound `ae0be6fd` + SfxCore v7f `e9a684ca`；MANIFEST `27616651…`
 * 2026-12-16 12:39 回退 4 字节补丁试验（面板 err）：恢复原版 ShutterSound 13732 5d1c7eac + SfxCore probe1 6160 faf99a43，MANIFEST 7999686e。
+* 2026-12-16 12:43 SfxCore v7k `a5b72ae4`：同步 SHA 行 w[-1] 长度，尝试让原版面板命中；MANIFEST `0d9e6f03…`
