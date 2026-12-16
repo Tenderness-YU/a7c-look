@@ -241,6 +241,8 @@ struct a7c2_state {
     uint32_t vpg;           /* 插件页当前页：1=插件 2=快门音 3=对焦包围 */
     uint32_t ui_sel;        /* 页2/3 里当前选中的行（按键用） */
     uint32_t mv_at_ms;      /* 触摸确认后补刷的时间点（静音拍摄显示滞后）*/
+    uint32_t rel_key;       /* 待补发的释放键（ENTER_REL/MENU_REL）*/
+    uint32_t rel_due_ms;    /* 释放键补发时间 */
     uint32_t mv_row;        /* 要补刷的行号 */
     uint32_t sfx_muted;     /* 缓存：/tmp/jiritsu/sfx_off 存在 */
     uint32_t sfx_has_sd;    /* 缓存：sfx_cur 非空 */
@@ -1681,6 +1683,11 @@ static void push_key_native(volatile struct a7c2_state *s, uint32_t event_id) {
     s->pass_key = 0u;
 }
 
+static void push_key_rel_later(volatile struct a7c2_state *s, uint32_t id, uint32_t delay_ms) {
+    s->rel_key = id;
+    s->rel_due_ms = now_ms() + delay_ms;
+}
+
 static void sync_refresh_rows(uint32_t menu) {
     ((void (*)(uint32_t))MT_MENU_BINDING)(menu);
     ((void (*)(uint32_t, uint32_t))MT_MENU_REFRESH)(menu, 0u);
@@ -2704,6 +2711,7 @@ static void a7c2_confirm_popup_option(volatile struct a7c2_state *s, uint32_t me
     if (view) {
         *(volatile uint32_t *)(view + 0x16cu) = tgt_item;
         push_key_native(s, KEY_ENTER_PRESS);
+        push_key_rel_later(s, KEY_ENTER_REL, 35u);
     } else {
         ((void (*)(uint32_t))MT_POPUP_CONFIRM)(popup);
     }
@@ -2801,6 +2809,7 @@ static void bk_start(volatile struct a7c2_state *s, uint32_t now)
     /* 立刻回取景界面：倒计时/拍摄过程不挡视野（菜单关闭后 tick 仍在跑）*/
     a7c2_set_visible(s, 0u, 0);
     push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u);
     s->cooldown_until = now + 500u;
 }
 
@@ -3029,6 +3038,10 @@ static void a7c2_tick(void *self) {
 
     /* Keep old menu hidden at GPU level while MenuA7C2 is active */
     a7c2_hide_old_menu(s, menu, 1);
+    if (s->rel_key && (int32_t)(now - s->rel_due_ms) >= 0) {
+        uint32_t rk = s->rel_key; s->rel_key = 0u; s->rel_due_ms = 0u;
+        push_key_native(s, rk);
+    }
 
     /* ---- 1. Hardware D-Pad & Wheel (1:1 Sony A7 IV / A7C II 3-Column Nav) ---- */
     if (s->pending_menu) {
@@ -3038,13 +3051,15 @@ static void a7c2_tick(void *self) {
         s->pending_ok = 0u;
         if (mode == 2u) {
             uint32_t view = find_setting_menu_view(menu);
-            if (view) push_key_native(s, KEY_MENU_PRESS);
+            if (view) { push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u); }
             else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
             s->cooldown_until = now + 140u;
             return;
         }
         a7c2_set_visible(s, 0u, 0);
         push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u);
         s->cooldown_until = now + 200u;
         return;
     }
@@ -3060,7 +3075,8 @@ static void a7c2_tick(void *self) {
         uint32_t popup = menu + 0xfb20u;
         uint32_t view = find_setting_menu_view(menu);
         if (ph < 0) {
-            if (view) push_key_native(s, KEY_MENU_PRESS);
+            if (view) { push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u); }
             else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
             s->cooldown_until = now + 140u;
             return;
@@ -3086,6 +3102,7 @@ static void a7c2_tick(void *self) {
             if (kr == 2) {
                 a7c2_set_visible(s, 0u, 0);
                 push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u);
                 s->cooldown_until = now + 400u;
                 return;
             }
@@ -3145,6 +3162,7 @@ static void a7c2_tick(void *self) {
                 s->last_row = row_sel;
                 s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
                 push_key_native(s, KEY_ENTER_PRESS);
+                push_key_rel_later(s, KEY_ENTER_REL, 35u);
                 if (tab_sel == 7u && page_sel == 1u && s->sc_row && row_sel == s->sc_row) {
                     /* 只对「屏幕校色」这一行：它的面板是原生菜单的子层，
                      * 我们必须立刻收起自己的覆盖层，否则下一次绘制/移动原生菜单会把它顶掉。
@@ -3308,7 +3326,8 @@ static void a7c2_tick(void *self) {
                 uint32_t popup = menu + 0xfb20u;
                 uint32_t view = find_setting_menu_view(menu);
                 if (hit == HIT_BTN_CLASSIC || hit == HIT_BTN_CLOSE || hit < HIT_ROW_BASE) {
-                    if (view) push_key_native(s, KEY_MENU_PRESS);
+                    if (view) { push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u); }
                     else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
                     s->cooldown_until = now + 80u;
                     return;
@@ -3330,6 +3349,7 @@ static void a7c2_tick(void *self) {
                 } else if (hit == HIT_BTN_CLOSE) {
                     a7c2_set_visible(s, 0u, 0);
                     push_key_native(s, KEY_MENU_PRESS);
+        push_key_rel_later(s, KEY_MENU_REL, 45u);
                     s->cooldown_until = now + 120u;
                     return;
                 } else if (hit >= HIT_TAB_BASE && hit < HIT_TAB_BASE + A7C2_MAX_TABS) {
