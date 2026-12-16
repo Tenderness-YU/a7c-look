@@ -303,3 +303,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 13:29 交换机内两个内置音色（先做声音，不改标签）：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` = 原 `20fps_KaSha.bin` 前 1216B（sha 670fbf29，00=机械咔嚓）；`/usr/share/avsystemsound/20fps_KaSha.bin` = 原厂 Sha 1216B `957ae893`（01=原厂默认）。备份 `out/20fps_KaSha_original.bin`、`out/Sha_before_swap.bin`、`out/Sha_factory_original.bin`。
 * 2026-12-16 13:33 音效文件交换试验失败（面板仍不命中），已恢复机内原厂文件：Sha.bin 1216 957ae893 / 20fps_KaSha.bin 5568 300e3558，/usr 恢复只读。结论：原版面板把原厂内容特征写死，换文件不可行。SD 卡未动（probe1 + MANIFEST 7999686e）。
 * 2026-12-16 14:13 从备份包写入遮罩 v21：MenuA7C2 36704 `ae2c12b9` + AspectCrop 24336 `aca8bb8d`；其余 5 件未动（LookPicker 67540 / MTF Plus 11940 / ScreenCal 16516 / SfxCore 6160 / ShutterSound 13732）；MANIFEST `c8ab9520…`
+* 2026-12-16 14:15 机内 Sha.bin 换为“原厂头(前224B)+机械音体(KaSha 224B起)”1216B `29f3e450`（备份 `out/Sha_before_splice.bin`）；验证 FNV 常量来自 /proc/self/maps 非音效哈希；待测面板是否仍命中。
