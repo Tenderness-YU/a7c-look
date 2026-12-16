@@ -264,6 +264,8 @@ struct a7c2_state {
     uint32_t bk_due;        /* 下一步时间点 */
     uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
     uint32_t sc_row;        /* 插件页里「屏幕校色」的行号（1 基，运行时按行名文本识别；0=没找到） */
+    uint32_t enforce_sel;   /* 触摸后要锁定的原生行号 */
+    uint32_t enforce_until; /* 锁定期截止 ms */
 
     /* ---- 回放遮罩辅助框 overlay ---- */
     void    *pb_layer;
@@ -2966,6 +2968,17 @@ static void a7c2_tick(void *self) {
         rows = 6u;
         if (row_sel > 6u) { (void)set_selected_index(page_node, 1u); row_sel = 1u; }
     }
+    /* MenuTouchPlus 按原生几何 row=(y-122)/49 自己 setItemSelected，
+       会把我们点中的行改回上一行。触摸后 250ms 内锁回我们自己的行号。 */
+    if (s->visible && tab_sel == 7u && page_sel == 1u && s->enforce_sel &&
+        s->enforce_until && (int32_t)(now - s->enforce_until) < 0 &&
+        row_sel != s->enforce_sel) {
+        if (set_selected_index(page_node, s->enforce_sel) == 1) {
+            sync_refresh_rows(menu);
+            row_sel = s->enforce_sel;
+            s->last_row = 0u;
+        }
+    }
     {
         uint32_t gv = (tab_sel << 24) | (pages << 12) | rows;
         if (gv != s->got_last) {
@@ -3430,6 +3443,8 @@ static void a7c2_tick(void *self) {
                        改为下一帧先走方向键(pending_v)把选中行移到目标，再 ENTER。 */
                     s->pending_v = (int32_t)(r + 1u) - (int32_t)row_sel;
                     s->pending_ok = 1u;
+                    s->enforce_sel = r + 1u;
+                    s->enforce_until = now + 250u;
                     s->last_row = r + 1u;
                     s->mv_row = r;
                     s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);
