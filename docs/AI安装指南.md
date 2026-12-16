@@ -36,9 +36,9 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单** 23,448 B `dbcffa85…`：行名/行序同 00:00 定稿；v7m 发标志试验已撤回 |
+| `mods/MenuA7C2_sfx4.mod` | **遮罩 v21**（36,704 B `ae2c12b9…`，来自 20261216 完整备份）：相册遮罩辅助框 + 相册/CROP 联动删除；行号运行时按文本识别（`sc_row`），兼容当前滤镜/触控 Plus；旧 23448 `dbcffa85` 备份 `backups/sd_before_mask_v21/` |
 | `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
-| `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
+| `mods/AspectCrop.mod` | 24,336 B `aca8bb8d…`（v21 分支，与原一致，重写确保一致） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | **probe1** 6,160 B `faf99a43…`：AUTO_ON、长曝一声、不写 SHA；卡上恢复稳定 |
 | `mods/ShutterSound.mod` | **社区原版** 13,732 B `5d1c7eac…`：中文面板（模块开关/快门音效/音量/防抖间隔）；4 字节补丁试验失败（面板 err）已回退 |
@@ -302,3 +302,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 13:22 机内原厂默认音效替换试验：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` 由 1216B `957ae893` 临时改为固件 `Sha3.bin` 1856B `e932f708`（/usr 已 remount 回 ro）；原文件备份 `out/Sha_factory_original.bin` + 机内 `/setting/a7c_boot/Sha_factory_orig.bin`；卡上 SfxCore 恢复 probe1 `faf99a43`，MANIFEST 7999686e。待用户确认“01机械咔嚓”是否为 Sha3，不对则改 Sha4 `0ef38673` 或恢复原文件。
 * 2026-12-16 13:29 交换机内两个内置音色（先做声音，不改标签）：`/usr/share/avsystemsound/Dslr_Emnt_Shutter_Sha.bin` = 原 `20fps_KaSha.bin` 前 1216B（sha 670fbf29，00=机械咔嚓）；`/usr/share/avsystemsound/20fps_KaSha.bin` = 原厂 Sha 1216B `957ae893`（01=原厂默认）。备份 `out/20fps_KaSha_original.bin`、`out/Sha_before_swap.bin`、`out/Sha_factory_original.bin`。
 * 2026-12-16 13:33 音效文件交换试验失败（面板仍不命中），已恢复机内原厂文件：Sha.bin 1216 957ae893 / 20fps_KaSha.bin 5568 300e3558，/usr 恢复只读。结论：原版面板把原厂内容特征写死，换文件不可行。SD 卡未动（probe1 + MANIFEST 7999686e）。
+* 2026-12-16 14:13 从备份包写入遮罩 v21：MenuA7C2 36704 `ae2c12b9` + AspectCrop 24336 `aca8bb8d`；其余 5 件未动（LookPicker 67540 / MTF Plus 11940 / ScreenCal 16516 / SfxCore 6160 / ShutterSound 13732）；MANIFEST `c8ab9520…`
