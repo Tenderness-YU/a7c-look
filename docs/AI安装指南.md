@@ -36,13 +36,13 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **遮罩 v21**（36,704 B `ae2c12b9…`，来自 20261216 完整备份）：相册遮罩辅助框 + 相册/CROP 联动删除；行号运行时按文本识别（`sc_row`），兼容当前滤镜/触控 Plus；旧 23448 `dbcffa85` 备份 `backups/sd_before_mask_v21/` |
-| `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
+| `mods/MenuA7C2_sfx4.mod` | 遮罩 v21 **36,704 B** `ae2c12b9…`（20261216 完整备份分支；相册辅助框+联动删除） |
+| `mods/LookPicker.mod` | **66,884 B** `2ac742db…`（v21 备份版，无持久化/触摸修复） |
 | `mods/AspectCrop.mod` | 24,336 B `aca8bb8d…`（v21 分支，与原一致，重写确保一致） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | **probe1** 6,160 B `faf99a43…`：AUTO_ON、长曝一声、不写 SHA；卡上恢复稳定 |
-| `mods/ShutterSound.mod` | **社区原版** 13,732 B `5d1c7eac…`：中文面板（模块开关/快门音效/音量/防抖间隔）；4 字节补丁试验失败（面板 err）已回退 |
-| `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
+| `mods/SfxCore.mod` | **6,160 B** `faf99a43…`（probe1） |
+| `mods/ShutterSound.mod` | **13,732 B** `5d1c7eac…`（原版中文面板） |
+| `mods/MenuTouchFull.mod` | **11,568 B** `26050e55…`（标准 MTF，MenuTouchPlus 已撤） |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
@@ -304,3 +304,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 13:33 音效文件交换试验失败（面板仍不命中），已恢复机内原厂文件：Sha.bin 1216 957ae893 / 20fps_KaSha.bin 5568 300e3558，/usr 恢复只读。结论：原版面板把原厂内容特征写死，换文件不可行。SD 卡未动（probe1 + MANIFEST 7999686e）。
 * 2026-12-16 14:13 从备份包写入遮罩 v21：MenuA7C2 36704 `ae2c12b9` + AspectCrop 24336 `aca8bb8d`；其余 5 件未动（LookPicker 67540 / MTF Plus 11940 / ScreenCal 16516 / SfxCore 6160 / ShutterSound 13732）；MANIFEST `c8ab9520…`
 * 2026-12-16 14:15 机内 Sha.bin 换为“原厂头(前224B)+机械音体(KaSha 224B起)”1216B `29f3e450`（备份 `out/Sha_before_splice.bin`）；验证 FNV 常量来自 /proc/self/maps 非音效哈希；待测面板是否仍命中。
+* 2026-12-16 14:24 **整体替换为用户 20261216 完整备份**：7 个 mod 全部按 `sd_restore/` 覆盖（SHA256SUMS 7/7 校验通过），MANIFEST `a220c2db…`（18 件）。替换前当前 SD 18 件已备份 `backups/sd_before_full_v21_restore/`。注意：LookPicker 回退到 66884（无持久化/触摸修复）、MTF 回退到标准 11568。机内 Sha.bin 已恢复原厂 957ae893。
