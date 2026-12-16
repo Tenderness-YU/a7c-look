@@ -312,3 +312,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 21:50 **实机确认**：移除 MenuTouchFull 后，冷启动第一次点「快门音效」不再跳屏幕校色，滤镜/遮罩行也正常。根因确定为触控 mod 原生几何 row=(y-122)/49 与覆盖菜单 52+60*row 冲突。当前定稿：不装 MenuTouchFull，保留 v21 菜单 36,604 `7cdf75d4`；MANIFEST 315435ce。
 * 2026-12-16 21:53 按用户要求把 MenuTouchPlus v2.2（11940 `1630d8b0`，名字改「触控」）装回，配合 v21 触摸修复菜单 36604 `7cdf75d4` 再测；若首个点击仍错行则再次移除。MANIFEST `6aa1a0e8…`（18 件）。
 * 2026-12-16 21:58 保留用户 MenuTouchPlus 11940 `1630d8b0`，修错行：v21 菜单触摸后 250ms 内锁定原生选中行为我们点中的行（触控 mod 按 49px 几何 setItemSelected 会改回上一行）。MenuA7C2 36,796 `a21bc77f`，MANIFEST `551ced1c…`。
+* 2026-12-16 21:59 装埋点版 MenuA7C2 37,468 `ae68d748`（TRACE=1，保留 Plus 11940）定位触摸错行：冷启动点一次快门音效后读 /tmp/jiritsu/pb.log 事件顺序；备份 backups/sd_before_v21_trace/，MANIFEST `4b2002e3…`。
