@@ -36,11 +36,11 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单** 23,448 B `dbcffa85…`：行名/行序同 00:00 定稿；触摸延迟确认试验失败已回退 |
+| `mods/MenuA7C2_sfx4.mod` | **菜单 v7m 协同版** 23,568 B `de2f6ce1…`：点「快门音效」行写 `/tmp_bt/mods/SFX_PANEL_OPEN` 标志；原版面板不改 |
 | `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | **probe1** 6,160 B `faf99a43…`：AUTO_ON、长曝一声（mask 0x3C）、不写 SHA（原版面板可调）；v7k 试验失败已回退 |
+| `mods/SfxCore.mod` | **v7m** 6,984 B `64d76924…`：开机写 SHA=上次音（机械记住）+ 备份原厂 SHA；收到面板标志时临时恢复原厂让原版扫描命中；probe1 6160 `faf99a43` 备份 `backups/sd_before_v7m_panel/` |
 | `mods/ShutterSound.mod` | **社区原版** 13,732 B `5d1c7eac…`：中文面板（模块开关/快门音效/音量/防抖间隔）；4 字节补丁试验失败（面板 err）已回退 |
 | `mods/MenuTouchFull.mod` | **触控 MenuTouchPlus v2.2（2.03 适配）** 11940 B `1630d8b0…`：名「触控」（名字段改回中文保持行序 5），flags `0xC`（AUTO_ON 默认开）；原版名 `Menu Touch Full+` → 改名副本；v3.5.4 基础 + 2 个新增 hook（`0x063183D0`/`0x0631851C`）；标准 v3.5.4 11568 `26050e55` 备份在 `backups/sd_before_mtp_v22_final/` |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
@@ -292,3 +292,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 12:43 SfxCore v7k `a5b72ae4`：同步 SHA 行 w[-1] 长度，尝试让原版面板命中；MANIFEST `0d9e6f03…`
 * 2026-12-16 12:48 修菜单冷启动首次点按错行（pending_ok 延迟确认）：MenuA7C2 23472 `e592d92f`；MANIFEST `442c1a66…`
 * 2026-12-16 12:47 回退两个失败试验：菜单 pending_ok 延迟确认（仍点错行）、SfxCore v7k 同步 w[-1]（面板仍 err/未命中）。恢复 MenuA7C2 23448 dbcffa85 + SfxCore 6160 faf99a43 + 原版 ShutterSound 13732 5d1c7eac，MANIFEST 7999686e。
+* 2026-12-16 12:55 v7m 协同试验：菜单发面板标志 + SfxCore 临时恢复原厂 SHA；原版 ShutterSound 13732 5d1c7eac 不变；MANIFEST `7cb7a5d9…`

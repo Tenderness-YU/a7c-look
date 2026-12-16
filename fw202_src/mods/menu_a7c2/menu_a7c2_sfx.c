@@ -24,6 +24,26 @@
  * 汉化后 5 行序：1 A7C II 菜单 / 2 屏幕校色 / 3 快门音效 / 4 滤镜 / 5 遮罩选项
  * 任一 mod 改名都会改变行序，改名后必须重算这里。*/
 #define A7C2_SC_ROW      2u
+/* v7m 协同：点「快门音效」行时给 SfxCore 发标志，让它把 SHA 临时恢复成原厂，
+   原版面板才能扫描命中；原版 mod 本体不改。 */
+static long a7c2_sc3(long n, long a, long b, long c)
+{
+    register long r0 __asm__("r0") = a;
+    register long r1 __asm__("r1") = b;
+    register long r2 __asm__("r2") = c;
+    register long r7 __asm__("r7") = n;
+    __asm__ volatile("svc #0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory");
+    return r0;
+}
+static void a7c2_signal_sfx_panel(void)
+{
+    int fd = (int)a7c2_sc3(5, (long)"/tmp_bt/mods/SFX_PANEL_OPEN", 0x241, 0644);
+    if (fd >= 0) {
+        (void)a7c2_sc3(4, fd, (long)"1", 1);
+        (void)a7c2_sc3(6, fd, 0, 0);
+    }
+}
+
 #define A7C2_ICON_PRIMS  6
 #define A7C2_PANEL_BYTES 0x200u
 #define A7C2_LABEL_BYTES 0x400u
@@ -2287,9 +2307,9 @@ static void a7c2_tick(void *self) {
                     s->mv_row = r;
                     s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
                     s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
-                    /* 冷启动第一次点按：原生选中索引尚未跟到 set_selected_index()，
-                       立刻 ENTER 会执行旧行(屏幕校色)。延到下一帧确认，让索引先落地。 */
-                    s->pending_ok = 1u;
+                    if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row + 1u)
+                        a7c2_signal_sfx_panel();   /* 快门音效行：让 SfxCore 临时恢复原厂 SHA */
+                    push_key_native(s, KEY_ENTER_PRESS);
                     if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row) {
                         /* 屏幕校色这一行：让出屏幕，把面板交给它（实测唯一稳定的做法）*/
                         s->in_sub = 2;
