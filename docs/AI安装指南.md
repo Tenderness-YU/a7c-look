@@ -309,3 +309,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 21:36 用户指出触摸错行由 MenuTouchPlus 引起：临时换回标准触控 11568 `26050e55` 验证，MANIFEST `9268c772…`；其它 mod 不动。
 * 2026-12-16 21:42 修 v21 菜单冷启动首次点错行：触摸确认改为 pending_v(目标行-当前行)+pending_ok，下一帧先由原生方向键移动选中行再 ENTER；MenuA7C2 36,604 `7cdf75d4`（v21 源码逐字节复现 ae2c12b9 后打补丁），MANIFEST `e81959d0…`。触控仍为标准 11568（测试隔离）。
 * 2026-12-16 21:47 验证触摸错行根因：移除 MenuTouchFull（备份 backups/sd_before_touch_removed/），MANIFEST 315435ce（17 件，6 个 mod）。原因：触控 mod 用原生几何 row=(y-122)/49 算行并自己补 ENTER，与覆盖菜单几何 52+60*row 冲突；我们的菜单自带触摸处理。
+* 2026-12-16 21:50 **实机确认**：移除 MenuTouchFull 后，冷启动第一次点「快门音效」不再跳屏幕校色，滤镜/遮罩行也正常。根因确定为触控 mod 原生几何 row=(y-122)/49 与覆盖菜单 52+60*row 冲突。当前定稿：不装 MenuTouchFull，保留 v21 菜单 36,604 `7cdf75d4`；MANIFEST 315435ce。
