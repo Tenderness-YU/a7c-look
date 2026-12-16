@@ -37,7 +37,7 @@
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
 | `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23448 B `efc5e73a`（含：第6行触摸修复、按键切第7页不闪、插件页 rows 夹 6 隐藏第7行） |
-| `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势版 + 触摸修复）** 66,820 B `d2ac4172…`：呼出浮层时先禁触摸、抬手后才启用，修复“每次呼出自动选下一档”；18 档 + 我们的浮层位置；旧 66884 `2ac742db` 备份在 `backups/sd_before_lp_touchfix/` |
+| `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | 快门音同步内核 **probe1** 6160 B `faf99a43…`：名「～快门音效」AUTO_ON，**排第 7 被菜单夹 6 隐藏**；长曝光一声（probe mask 0x3C 静音 0xB–0xE 四行）；**不写 SHA**（保持原版扫描/面板可调可试听）；开机只把 8 行写成 `sfxdef` |
@@ -283,3 +283,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 验证：用户实机通过（滤镜左边缘呼出/取景外不误触/呼出即触摸；触控默认 ON）
 * 2026-12-16 11:53 安装 MenuTouchPlus v2.2（11940 `1630d8b0`，名字段「触控」保持行序）；恢复 07:01 定稿后的唯一变化，MANIFEST `287fd2ba…`
 * 2026-12-16 11:58 修 LookPicker 触摸残留：呼出时 `touch_ready=0`，抬手帧再置 1，避免自动选下一档（CC→NC 根因）；MANIFEST `ab16e981…`
+* 2026-12-16 12:02 合入持久化+触摸修复：LookPicker 67540 `61a59ae8`（不再呼出误选、拔电池恢复上次档位/强度），MANIFEST `7999686e…`
