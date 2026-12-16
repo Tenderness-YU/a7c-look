@@ -195,10 +195,8 @@ static void write_sound_rows(const uint8_t *buf, uint32_t n, int with_sha) {
         }
     }
 }
-static void cycle_sound(void) {
-    uint32_t idx = load_u32_file(IDX_PATH);
+static void apply_sound_index(uint32_t idx) {
     if (idx >= 6u) idx = 0u;
-    idx = (idx + 1u) % 6u;
     uint32_t n = read_sound_file(sfx_paths[idx], (uint8_t *)M->cp, 30000u);
     if (!n) { log_atomic("cyc_err", idx, 0, 1); return; }
     write_sound_rows((const uint8_t *)M->cp, n, 1);
@@ -206,6 +204,11 @@ static void cycle_sound(void) {
     store_u32_file(IDX_PATH, idx);
     log_atomic("cycle", idx, n, 1);
     if (M->ready && M->ss_inst) (void)sfx_play(1);
+}
+static void cycle_sound(void) {
+    uint32_t idx = load_u32_file(IDX_PATH);
+    if (idx >= 6u) idx = 0u;
+    apply_sound_index((idx + 1u) % 6u);
 }
 
 static void save_default(const void *buf, uint32_t n);
@@ -858,8 +861,8 @@ int sfx_off(int v)
 int sfx_cfg(int reason, int idx, int val);
 int sfx_cfg(int reason, int idx, int val)
 {
-    log_atomic("cfg", (uint32_t)reason, (uint32_t)idx, 1);
-    (void)val;
+    log_atomic("cfg", (uint32_t)reason, ((uint32_t)idx << 16) | (uint32_t)val, 1);
+    if (reason == 2) apply_sound_index((uint32_t)val);
     return 0;
 }
 
