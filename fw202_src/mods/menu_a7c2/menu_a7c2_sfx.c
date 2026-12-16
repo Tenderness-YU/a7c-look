@@ -2287,7 +2287,9 @@ static void a7c2_tick(void *self) {
                     s->mv_row = r;
                     s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
                     s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
-                    push_key_native(s, KEY_ENTER_PRESS);
+                    /* 冷启动第一次点按：原生选中索引尚未跟到 set_selected_index()，
+                       立刻 ENTER 会执行旧行(屏幕校色)。延到下一帧确认，让索引先落地。 */
+                    s->pending_ok = 1u;
                     if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row) {
                         /* 屏幕校色这一行：让出屏幕，把面板交给它（实测唯一稳定的做法）*/
                         s->in_sub = 2;

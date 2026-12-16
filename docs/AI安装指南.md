@@ -36,7 +36,7 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | **我们的菜单**，名「A7C II 菜单」23448 B `efc5e73a`（含：第6行触摸修复、按键切第7页不闪、插件页 rows 夹 6 隐藏第7行） |
+| `mods/MenuA7C2_sfx4.mod` | **我们的菜单（触摸修复版）** 23,472 B `e592d92f…`：点行后延一帧再确认，修复冷启动第一次点「快门音效」却执行上一行（屏幕校色）；行名/行序不变；旧 23448 `dbcffa85` 备份在 `backups/sd_before_menu_touchfix/` |
 | `mods/LookPicker.mod` | **我们的 LookPicker（左边缘手势 + 持久化 + 触摸修复）** 67,540 B `61a59ae8…`：呼出时不误选下一档；选档/强度/微调写入 `/setting/a7c_boot/look_def.bin`，开机恢复上次（无记录回原厂 slot 0）；旧 66820 `d2ac4172` 备份在 `backups/sd_before_lp_persist_touchfix/` |
 | `mods/AspectCrop.mod` | 社区遮罩，名称汉化为「遮罩选项」（24336 B） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
@@ -290,3 +290,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 12:36 原版面板 4 字节补丁试验：ShutterSound `ae0be6fd` + SfxCore v7f `e9a684ca`；MANIFEST `27616651…`
 * 2026-12-16 12:39 回退 4 字节补丁试验（面板 err）：恢复原版 ShutterSound 13732 5d1c7eac + SfxCore probe1 6160 faf99a43，MANIFEST 7999686e。
 * 2026-12-16 12:43 SfxCore v7k `a5b72ae4`：同步 SHA 行 w[-1] 长度，尝试让原版面板命中；MANIFEST `0d9e6f03…`
+* 2026-12-16 12:48 修菜单冷启动首次点按错行（pending_ok 延迟确认）：MenuA7C2 23472 `e592d92f`；MANIFEST `442c1a66…`
