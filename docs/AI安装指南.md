@@ -2,7 +2,7 @@
 
 > 目标读者：**AI 助手 / 有手脚的执行者**。按本文顺序执行，每一步都有「校验点」，不通过就停下照「故障处理」走，**不要跳步、不要一次改多处**。
 >
-> 版本：2026-12-15 夜（实机验证：ILCE-7C 一代 · FW 2.03 · `/version.txt` = `39119_08.2026013101`）
+> 版本：2026-12-17 晚（实机验证：ILCE-7C 一代 · FW 2.03 · `/version.txt` = `39119_08.2026013101`）
 
 ---
 
@@ -36,13 +36,13 @@
 | 路径 | 说明 |
 |---|---|
 | `a7c_boot/{core.bin, mlv2.req, mlv2_guard, zvc_fl4.ko}` | 引导配套（bootd 从 SD 读） |
-| `mods/MenuA7C2_sfx4.mod` | 遮罩 v21 **36,704 B** `ae2c12b9…`（20261216 完整备份分支；相册辅助框+联动删除） |
-| `mods/LookPicker.mod` | **66,884 B** `2ac742db…`（v21 备份版，无持久化/触摸修复） |
+| `mods/MenuA7C2_sfx4.mod` | 遮罩 v21 **37,360 B** `bbbdd605…`（20261216 完整备份分支 + **删除联动加固**：原图“还在”不再立刻当翻页丢弃，每 250ms 复查最多 6s；每 0.5s 兜底巡检已记录的遮罩照片，DCIM 原图没了而 CROP/ 同名还在就删；文件名前缀不限 DSC） |
+| `mods/LookPicker.mod` | **68,796 B** `e7c3de34…`（持久化+触摸修复+off 入口 + **双击 FN 呼出**：拍摄界面双击机身 Fn 键打开滤镜浮层（350ms 判定窗，不弹原生 Fn 菜单）；单击 Fn 仍走原生 Fn 菜单（延迟约 350ms 补发）；浮层可见时按一次 FN/MENU 关闭；左边缘右滑呼出暂留作备用） |
 | `mods/AspectCrop.mod` | 24,336 B `aca8bb8d…`（v21 分支，与原一致，重写确保一致） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
 | `mods/SfxCore.mod` | **6,160 B** `faf99a43…`（probe1） |
 | `mods/ShutterSound.mod` | **13,732 B** `5d1c7eac…`（原版中文面板） |
-| `mods/MenuTouchFull.mod` | **标准 v3.5.4** 11,568 B `26050e55…`（验证触摸错行试验；Plus 11940 `1630d8b0` 备份 `backups/sd_before_mtp_standard_test/`） |
+| `mods/MenuTouchFull.mod` | **MenuTouchPlus v22 + 守卫** 12,004 B `d6477d74…`（名「触控」；覆盖菜单可见时 `/tmp_bt/mlv2/a7c2_vis` 存在 → 触控 mod 不介入） |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
 | `ZVC/ours18.bin` | 我们的 18 档包（v1 格式，共 18 档：FL/FL2/FL3/IN/PT/富士6/GR2/徕卡M9/柯达3/CineStill） |
 | `SOUNDS/ours_shutter.bin` | 用户的快门音（Sony SDS ADPCM，8768 B） |
@@ -51,7 +51,8 @@
 | `SOUNDS/zagou.bin` | v7 包音效（21696 B） |
 | `SOUNDS/zyjh.bin` | v7 包音效（21120 B） |
 
-> ⚠️ `MenuTouchFull.mod` 只放**我们这版**（v3.5.4 2.03 适配 11568 B `26050e55`，名「触控」、flags 含 AUTO_ON）；别放上游 FW2.00 版或英文名 `Menu Touch Full` 的版本（英文名会把行序排到第 2 把屏幕校色挤走，且无 2.03 地址）。
+> ⚠️ `MenuTouchFull.mod` 只放**我们这版**（12,004 B `d6477d74`，名「触控」，flags `0x0C`）：官方 MenuTouchPlus v22（11,940 `34f2c452`，名 `Menu Touch Full+`）+ 64 B `a7c2_vis` 守卫 cave（45 处 BSS 常量 +0x40，`code_size 0x2BF8`）。**别放**：① 官方 v22 原版（无守卫 → 覆盖菜单可见时触控 mod 仍按原生 49px 行几何算行并补发 ENTER，和覆盖菜单 52+60·row 冲突 → 点一次触发两次/跳下一行）；② 英文名 `Menu Touch Full+` 的版本（行序里插到第 2 位，把屏幕校色挤到第 3 行，`A7C2_SC_ROW=2` 失配 → 单击屏幕校色闪过浮层又回到新菜单）；③ 旧标准 v3.5.4 11,568 `26050e55`（无相册翻页/弹层空白返回补丁）。
+> ⚠️ `LookPicker.mod` 的 SMOD 头 **`off` 入口不能是 0**：必须与 `on` 同指 `lp_life`（函数开头就是 `if (!on) …`；67,540 `c649cee7` 版为 `0x6041`，68,796 双击 FN 版为 `0x6315`）。loader 的 toggle 在 off=0 时**直接跳过** off 回调（只摘 EventManager::push 钩子、标 disabled），于是菜单把「滤镜」拨到 OFF 时 `lp_life(0)` 根本不跑（浮层/ticker 不销毁、滤镜槽不回原厂、状态停在半开）→ **死机**。12-16 12:02 的持久化版 `61a59ae8` 就漏了 `--off lp_life`（头里 off=0）；`c649cee7` 只改了头部 4 字节（off 0→0x6041），其余未动。以后重编 LookPicker 时 pack_smod 必须带 `--on lp_life --off lp_life`（源码现在仓库 `fw202_src/mods/look_picker/`，构建脚本 `tools/build_lookpicker.py`）。
 > ⚠️ **不要**放 `Hires.mod` / `HiresHD.mod`：超采已并入我们菜单的「超采」页，不再用原生 mod 行。
 > 社区原版 mod 集（`MenuTouchFull`+`ShutterSound`+…）备份在 `backups/sd_theirs_20261215/`，可整组换。
 
@@ -74,8 +75,9 @@
 * ZIP `A7C-v0.5.0-FW2.03-Runtime-SC001-Candidate.zip` sha256 = `c8ba804939e3f3f129a6076841d3126a780c734020ee249b747ee8a17f12ab42`
 * 包内 `MANIFEST.sha256` 16/16 通过
 * `ScreenCal.mod` sha256 = `10b4d215dedf90362465209c235ea340232414af098925ae5339d4c0e4b2c3a1`（v2.2.3/2.03 适配，hook `0x065A18B2` 与旧版一致；旧 SC-001 版 `a0ba0775…` 在 `backups/sd_before_screencal_v223/`）
-* `LookPicker.mod` sha256 = `2ac742db7d7cfbfb…`（66884；源码 `work/a7clut/fw202_src/mods/look_picker/look_picker.c`，左边缘手势已改）
-* `MenuTouchFull.mod` sha256 = `26050e55e77f1bda…`（11568，v3.5.4/2.03 适配 + 名字「触控」+ AUTO_ON）
+* `LookPicker.mod` 现用 sha256 = `e7c3de3405c85737…`（68,796；持久化+触摸修复 + **双击 FN 呼出**，SMOD 头 on=off=`0x6315`=lp_life；旧 67,540 `c649cee7` 在 `backups/sd_before_lp_fndbl/`；旧的 67,540 `61a59ae8` 缺 off 入口，在 `backups/sd_before_lp_off_fix/`；旧的 66,884 `2ac742db` 在 `backups/sd_before_lp_persist_touchfix/`；改前源码在 `backups/lp_src_before_fndbl_20261217/look_picker.c`）
+* `MenuTouchFull.mod` 现用 sha256 = `d6477d74bc3cca79…`（12,004；MenuTouchPlus v22 + `a7c2_vis` 守卫，名「触控」；官方 v22 原版 11,940 `34f2c452`，旧标准 v3.5.4 11,568 `26050e55`）
+* `MenuA7C2_sfx4.mod` 现用 sha256 = `bbbdd605f2712c74…`（37,360；`out/menu_v21_source.c` 编译，v21 + 删除联动加固；旧 36,704 `ae2c12b9` 在 `backups/sd_before_menu_delretry/`，对应源码 `out/menu_v21_source_ae2c12b9.c`）
 * 引导件内版本串 = `39119_08.2026013101`（与机身一致）
 
 > 来源：https://github.com/yyffqq261020-yu/sony-a7c-fw203-adapter （`artifacts/SHA256SUMS.txt`）
@@ -322,3 +324,12 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-16 22:43 **实机确认通过**：Plus v22 + 守卫（12,004 `d6477d74`，BSS 常量 +0x40）正常开机、覆盖菜单与原生触发均正常。当前定稿：MenuTouchFull 12,004 d6477d74（Plus v22 + a7c2_vis 守卫）/ MenuA7C2 36,704 ae2c12b9 / LookPicker 67,540 61a59ae8 / MTF 已并入触控 Plus / SfxCore 6,160 faf99a43 / ShutterSound 13,732 5d1c7eac；MANIFEST df421c12（18 件）。仓库含 tools/build_touchplus_guard_v22.py 复现脚本。
 * 2026-12-17 02:12 排查「静音拍摄冷启动回退」：提出假设——v21 触摸确认只发 ENTER_PRESS、关闭只发 MENU_PRESS，菜单可见时 REL 被吞，原生设置无释放键不提交落盘。新增延迟释放键（35/45ms，`rel_key/rel_due_ms`）测试版 MenuA7C2 37,392 `ba826634`；备份 backups/sd_before_v21_relkey/，MANIFEST `e209814b…`。待实测。
 * 2026-12-17 02:24 **静音拍摄不保存根因=SD 卡 FAT 脏**：隔离到 0 mod 仍不保存，纯原厂 A7C_OFF 也不保存；整卡备份 backups/sd_full_backup_20261217_pre_reformat/（30 文件/202MB）→ tools/fmt_fat32.py H: 重格 FAT32 32KB 簇 → 原样拷回 + 7 mod（正式版 MenuA7C2 36704 ae2c12b9）+ 删 A7C_OFF，MANIFEST df421c12 恢复，刷缓存。待实测保存。
+* 2026-12-17 上午 用户发来官方 `MenuTouchPlus_v22.zip`（`MenuTouchPlus.mod` 11,940 `34f2c452`，名 `Menu Touch Full+`）要求“把这个替换进去”：删 `MenuTouchFull.mod`（12,004 `d6477d74` 守卫版）、写 `MenuTouchPlus.mod` → 两个问题：① 英文名排到第 2 位，屏幕校色被挤到第 3 行（`A7C2_SC_ROW=2` 失配）→ 单击屏幕校色闪过浮层又回新菜单；② `a7c2_vis` 守卫丢失。
+* 2026-12-17 上午 修闪回：用 `backups/sd_before_mtp_guard/MenuTouchFull.mod`（11,940 `1630d8b0`，= 官方 v22 仅改名字「触控」）写到 `H:\mods\MenuTouchPlus.mod` → 闪回修好；但守卫仍缺 → 覆盖菜单里点一次触发两次、切完开关直接进下一项（无镜头释放快门）/ 触控全乱。
+* 2026-12-17 上午 `mref` 试验（菜单源码 `/tmp/jiritsu/mref` 开关：1=行选择抖动、2=600ms 补投 ENTER_REL）均为负结果，已 `rm`；`/tmp/jiritsu/mref` 不存在=默认逻辑。此试验不写卡。
+* 2026-12-17 上午 用官方 v22（`34f2c452`）重做守卫版：`tools/build_touch_guard_from_plus.py --plus <官方 MenuTouchPlus.mod>`（等价于 `build_touchplus_guard_v22.py` 的 0xF84 `bl 0x2BB8`；cave `access("/tmp_bt/mlv2/a7c2_vis",0)` 存在→0x14F6 返回、不存在→0xF8A 原路；45 处 BSS 常量 +0x40；`code_size` 0x2BB8→0x2BF8；FNV 重算；改名「触控」）→ 12,004 `d6477d74`，与 `artifacts/sd/mods/MenuTouchFull.mod` 逐字节一致；卡上删 `MenuTouchPlus.mod`、写回 `MenuTouchFull.mod`（7 mod 与 artifacts 全一致）。**用户冷启动实机确认“都可以了”**（覆盖菜单 / 原生触控 / 屏幕校色均正常）。
+* 2026-12-17 上午 终态 SD（`artifacts/sd/`，MANIFEST 18/18 校验通过）：MenuA7C2 36,704 `ae2c12b9` / LookPicker 67,540 `61a59ae8` / MenuTouchFull 12,004 `d6477d74` / AspectCrop 24,336 `aca8bb8d` / ScreenCal 16,516 `10b4d215` / SfxCore 6,160 `faf99a43` / ShutterSound 13,732 `5d1c7eac`。静音拍摄冷启动保存：重格卡后实机确认恢复正常。
+* 2026-12-17 上午 遗留（未修）：新菜单里切换设置后菜单显示不即时刷新（重开菜单才更新）；`mref` 两条思路（行选择抖动 / 补投 ENTER_REL）均已实测不可用，已撤回。若要再试需在菜单源码重新编译（需 arm-none-eabi-gcc）。
+* 2026-12-17 下午 **修「菜单里滤钮拨 OFF 死机」**：查各版 SMOD 头发现 66884 起的持久化版 on=`0x6041`、off=`0x0`（12-16 构建脚本 pack 只带 `--on lp_life --off 0`），对照 `core.bin` toggle 逻辑（off_off=0 → 不调 off 回调，只 `hooks_revert`+标 disabled）→ 菜单拨 OFF 时 `lp_life(0)`（teardown_ui/reset/strength10=10/zvc_apply_slot(0)/sel=0/magic=0/`lp_off`）完全没执行，浮层与滤镜槽停在半开 → 死机（触控开关同路）。修复：只改 SMOD 头文件偏移 0x3C 的 off 字段 0→`0x6041`（与 on 同，thumb 奇地址），产物 67,540 `c649cee7`（`out/LookPicker_off_life.mod`，`smod.validate_payload` 通过：名「滤镜」flags 0xc on=off=0x6041 hooks=1 bss=49152），写卡 `H:\mods\LookPicker.mod` 并回读校验，旧版备份 `backups/sd_before_lp_off_fix/`。**用户冷启动实测“可以了”**（OFF 回原厂、浮层关闭、不卡；再拨 ON 恢复）。SD 7 mod：MenuA7C2 36,704 `ae2c12b9` / LookPicker 67,540 `c649cee7` / MenuTouchFull 12,004 `d6477d74` / AspectCrop 24,336 `aca8bb8d` / ScreenCal 16,516 `10b4d215` / SfxCore 6,160 `faf99a43` / ShutterSound 13,732 `5d1c7eac`；MANIFEST 18/18 校验通过。
+* 2026-12-17 晚 **修「构图遮罩的裁切图不随相册删原图一起删」**（v21 联动删除加固，MenuA7C2 37,360 `bbbdd605`）：查 12-16 备份 `pb5.log` 确认联动逻辑当天实机能通（`V`=盘符/目录探测成功，`K`=CROP 删除成功）；今天卡被重格后原图是 100MSDCF/DSC0000x.JPG（昨晚还是日期文件夹/LDY 前缀），且卡上 CROP 里只留过一张裁切图；旧逻辑两处短板：① 文件名变化后 150ms 查原图，若相机还没删完 `fstat==0` 就直接当“普通翻页”丢弃队列项、之后不再复查；② 只有“换名/退出回放/静止 6s”才入队，批量删、连删、漏判都删不到。改法（全在 `out/menu_v21_source.c` = `fw202_src/mods/menu_a7c2/menu_a7c2_sfx.c`）：`pb_del_work` 原图还在时不丢，每 250ms 复查最多 24 次（约 6s）；队列空时 `pb_reconcile` 每 500ms 巡检一条 `pb_db` 记录，DCIM 原图不在而 `CROP/` 同名在 → 入队删（新日志 `Z`=巡检入队、`D`=原图裁切图都没了只清记录、`R`=原图还在重试）；`PB_DQ_MAX` 8→16；`pb_name_ok_any` 前缀泛化为任意 3 个大写字母（兼容 LDY 等自定义前缀；文件夹仍探 100..109 的 `NNNMSDCF`）。旧 mod 备份 `backups/sd_before_menu_delretry/`，旧源码 `out/menu_v21_source_ae2c12b9.c`、`backups/menu_src_before_delretry_20261217/`；写卡 `H:\mods\MenuA7C2_sfx4.mod`（回读 `bbbdd605…`，已刷缓存并弹出）；MANIFEST 18/18 通过。**待实机验证**：冷启动 → 遮罩拍一张（确认 CROP 出现裁切图）→ 回放删原图 → 看 CROP 里那张是否跟着消失；若还不行，连相机 USB 读 `/tmp_bt/mods/pb5.log`（看有没有 `V` / `Z` / `K` / `R` / `X`）。
+* 2026-12-17 晚 **滤镜浮层新增「双击 FN 呼出」**（LookPicker 68,796 `e7c3de34`）：FW2.03 `viewUnified2.so` 键表确认 `KEY_TACT_FN`（local `0x7095`）→ base `0x15010100`，press=`0x15010102`、rel=`0x15010101`（原源码常量里叫 `KEY_MENU_SYNTH` 的同一个事件）。hook 在浮层隐藏时：第一次 FN 按下先扣住并吞掉抬起；350ms（`LP_FN_DBL_MS`）内再来一次 FN 按下 → `fn_open_req=1`，由 UI 线程 `lp_tick` 执行 `lp_show(s,1)` 打开滤镜浮层（并置 `touch_ready=1`、`skip_first_menu=0`，不清空浮层状态可直接触摸，浮层里再按 FN/MENU 关闭）；350ms 超时无第二次 → `lp_tick` 用 `op_new(16)+Event(ev,0x15010102,4,1)+lp_orig_event_push`（再补一个 release）把原厂 Fn 事件补发，原厂 Fn 菜单/原功能照常（单击延迟约 350ms）。左边缘右滑呼出**暂时保留**作备用（验证双击可靠后再决定是否去掉）。源码入库 `fw202_src/mods/look_picker/`（`look_picker.c` 等 5 个文件），构建 `python tools/build_lookpicker.py` → 68,796 `e7c3de3405c857374d802653b54e500724533c940f643a586a06717cbba82394`（SMOD 头 on=off=0x6315，flags 0xc，hook `0x065a1894` 原字节 `2de9f04184b0044602af0846`；`smod.validate_payload` 通过，RLC 46 项全在 libObj 区间，新常量 `0x5e08c41`/`0x65a02e9` 已自动入 RLC）；旧版备份 `backups/sd_before_lp_fndbl/LookPicker.mod`、旧源码 `backups/lp_src_before_fndbl_20261217/`；写卡 `H:\mods\LookPicker.mod`（回读 `e7c3de34…`、刷缓存、已弹出）。**用户冷启动实机确认「可用」**（取景界面双击 Fn 直接弹滤镜浮层、不弹原厂 Fn 菜单；单按 Fn 仍出原厂 Fn 菜单；浮层内按 FN/MENU 关闭；左边缘右滑仍可呼出）。这版为当前定稿，左滑备用暂留。

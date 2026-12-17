@@ -241,8 +241,6 @@ struct a7c2_state {
     uint32_t vpg;           /* 插件页当前页：1=插件 2=快门音 3=对焦包围 */
     uint32_t ui_sel;        /* 页2/3 里当前选中的行（按键用） */
     uint32_t mv_at_ms;      /* 触摸确认后补刷的时间点（静音拍摄显示滞后）*/
-    uint32_t rel_key;       /* 待补发的释放键（ENTER_REL/MENU_REL）*/
-    uint32_t rel_due_ms;    /* 释放键补发时间 */
     uint32_t mv_row;        /* 要补刷的行号 */
     uint32_t sfx_muted;     /* 缓存：/tmp/jiritsu/sfx_off 存在 */
     uint32_t sfx_has_sd;    /* 缓存：sfx_cur 非空 */
@@ -266,8 +264,6 @@ struct a7c2_state {
     uint32_t bk_due;        /* 下一步时间点 */
     uint32_t hb_sec;        /* 埋点：上一次心跳的秒数 */
     uint32_t sc_row;        /* 插件页里「屏幕校色」的行号（1 基，运行时按行名文本识别；0=没找到） */
-    uint32_t enforce_sel;   /* 触摸后要锁定的原生行号 */
-    uint32_t enforce_until; /* 锁定期截止 ms */
 
     /* ---- 回放遮罩辅助框 overlay ---- */
     void    *pb_layer;
@@ -678,7 +674,7 @@ static volatile uint32_t pb_db_n __attribute__((section(".data.pb"))) = 0;
 #define PB_FSYS_REMOVE_SIG1 0x49736d8au
 #define PB_FSYS_STAT_OFF    0x1b005u
 #define PB_FSYS_REMOVE_OFF  0x1a1ddu
-#define PB_DQ_MAX 8
+#define PB_DQ_MAX 16
 typedef int (*pb_fsys_stat_t)(const char *path, void *buf);
 typedef int (*pb_fsys_remove_t)(const char *path);
 static volatile char pb_dq_nm[PB_DQ_MAX][13] __attribute__((section(".data.pb")));
@@ -696,6 +692,8 @@ static volatile uint32_t pb_drive_ch __attribute__((section(".data.pb"))) = 'B';
 static volatile uint32_t pb_orig_probe_ms __attribute__((section(".data.pb"))) = 0;
 static volatile uint32_t pb_probe_di __attribute__((section(".data.pb"))) = 0;
 static volatile uint32_t pb_probe_off __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_rec_ms __attribute__((section(".data.pb"))) = 0;
+static volatile uint32_t pb_rec_i __attribute__((section(".data.pb"))) = 0;
 static char pb_path_orig[48] __attribute__((section(".data.pb")));
 static char pb_path_crop[32] __attribute__((section(".data.pb")));
 static volatile uint32_t pb_obs_since __attribute__((section(".data.pb"))) = 0;
@@ -703,6 +701,7 @@ static volatile uint32_t pb_obs_enq_ms __attribute__((section(".data.pb"))) = 0;
 static volatile unsigned char pb_stat_buf[256] __attribute__((section(".data.pb")));
 static uint32_t pb_find_fsys(void);
 static void pb_del_work(uint32_t now);
+static void pb_reconcile(uint32_t now, pb_fsys_stat_t fstat);
 
 static volatile char pb_seen[PB_SEEN_MAX][13] __attribute__((section(".data.pb")));
 static volatile uint32_t pb_seen_n __attribute__((section(".data.pb"))) = 0;
@@ -724,7 +723,9 @@ static uint32_t pb_find_ac(void);
 static void pb_overlay_tick(volatile struct a7c2_state *s, uint32_t now);
 
 static int pb_name_ok_any(const volatile char *p) {
-    if (p[0] != 'D' || p[1] != 'S' || p[2] != 'C' || p[8] != '.') return 0;
+    /* 相机文件名前缀可改（DSC / LDY / 自定义 3 字母），只按 8.3 结构判断：AAA#####.JPG/ARW */
+    if (p[0] < 'A' || p[0] > 'Z' || p[1] < 'A' || p[1] > 'Z' || p[2] < 'A' || p[2] > 'Z') return 0;
+    if (p[8] != '.') return 0;
     for (int k = 3; k <= 7; k++) if (p[k] < '0' || p[k] > '9') return 0;
     return (p[9] == 'J' && p[10] == 'P' && p[11] == 'G') ||
            (p[9] == 'A' && p[10] == 'R' && p[11] == 'W');
@@ -1282,6 +1283,14 @@ static void pb_dq_pop(uint32_t idx) {
     n--;
     pb_dq_n = n;
 }
+static int pb_dq_find(const char *nm) {
+    uint32_t n = pb_dq_n;
+    if (n > PB_DQ_MAX) n = PB_DQ_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (pb_name_eq(pb_dq_nm[i], nm)) return (int)i;
+    }
+    return -1;
+}
 static void pb_dq_enqueue(const char *nm, uint32_t now, uint32_t delay) {
     if (!pb_name_ok_any((const volatile char *)nm)) return;
     char jm[13]; pb_to_jpg(jm, (const volatile char *)nm);
@@ -1405,6 +1414,36 @@ static void pb_suppress_ac_recrop(const char *nm, pb_fsys_stat_t fstat) {
     for (int k = 0; k < 32; k++) tgt[k] = 0;
     for (int k = 0; k < 12; k++) tgt[k] = nx[k];
 }
+/* 兜底巡检：队列空闲时每 500ms 查一条已记录的遮罩照片记录——
+ * 若 DCIM 里的原图已不在而 CROP/ 同名裁切图还在，就入队删掉。
+ * 覆盖：相册批量删除/连删、文件名观测漏判、删完画面不换名等情况。 */
+static void pb_reconcile(uint32_t now, pb_fsys_stat_t fstat) {
+    uint32_t n = pb_db_n;
+    if (n > PB_DB_MAX) n = PB_DB_MAX;
+    if (!n) return;
+    if ((uint32_t)(now - pb_rec_ms) < 500u) return;
+    pb_rec_ms = now;
+    if (pb_rec_i >= n) pb_rec_i = 0u;
+    uint32_t i = pb_rec_i;
+    pb_rec_i = i + 1u;
+    char nm[13];
+    for (int k = 0; k < 12; k++) nm[k] = pb_db[i].nm[k];
+    nm[12] = 0;
+    if (pb_dq_find(nm) >= 0) return;                         /* 已在删除队列里等它 */
+    if (pb_obs_active && pb_name_eq(pb_obs_nm, nm)) return;  /* 正在回放查看的这一张 */
+    pb_make_orig(pb_path_orig, pb_orig_folder, nm);
+    if (fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf) == 0) return;  /* 原图还在 */
+    pb_make_crop(pb_path_crop, nm);
+    if (fstat(pb_path_crop, (void *)(uintptr_t)pb_stat_buf) != 0) {
+        /* 原图和裁切图都不在了：只清记录 */
+        pb_log_name('D', now, nm, 0u, 0u, 0u, 0u);
+        pb_db_remove(nm);
+        pb_rec_i = 0u;
+        return;
+    }
+    pb_log_name('Z', now, nm, 0u, 0u, 0u, 0u);
+    pb_dq_enqueue(nm, now, 0u);
+}
 static void pb_del_work(uint32_t now) {
     if (!pb_fsys_base) {
         if (!pb_fsys_tried || (uint32_t)(now - pb_fsys_tried) >= 3000u) {
@@ -1442,46 +1481,54 @@ static void pb_del_work(uint32_t now) {
         return;
     }
     uint32_t n = pb_dq_n;
-    if (!n) return;
     if (n > PB_DQ_MAX) { n = PB_DQ_MAX; pb_dq_n = n; }
 
-    if ((int32_t)(now - pb_del_next_ms) < 0) return;
-    int idx = -1;
-    for (uint32_t i = 0; i < n; i++) {
-        if ((int32_t)(now - pb_dq_due[i]) >= 0) { idx = (int)i; break; }
+    if (n && (int32_t)(now - pb_del_next_ms) >= 0) {
+        int idx = -1;
+        for (uint32_t i = 0; i < n; i++) {
+            if ((int32_t)(now - pb_dq_due[i]) >= 0) { idx = (int)i; break; }
+        }
+        if (idx >= 0) {
+            char nm[13];
+            for (int k = 0; k < 13; k++) nm[k] = pb_dq_nm[idx][k];
+            pb_make_orig(pb_path_orig, pb_orig_folder, nm);
+            pb_make_crop(pb_path_crop, nm);
+            pb_del_next_ms = now + 100u;
+            int r1 = fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf);
+            if (r1 == 0) {
+                /* 原图还在：可能只是普通翻页，也可能相机删除还没落盘。
+                 * 先别丢，随后每 250ms 复查一次，最多 24 次（约 6 秒）；一直还在才当翻页丢弃。 */
+                uint32_t rt = pb_dq_retry[idx] + 1u;
+                pb_dq_retry[idx] = rt;
+                if (rt == 1u || rt >= 24u) pb_log_name('R', now, nm, rt, 0u, 0u, 0u);
+                if (rt >= 24u) pb_dq_pop((uint32_t)idx);
+                else pb_dq_due[idx] = now + 250u;
+            } else {
+                pb_dq_retry[idx] = 0u;
+                pb_suppress_ac_recrop(nm, fstat);
+                int r2 = fstat(pb_path_crop, (void *)(uintptr_t)pb_stat_buf);
+                if (r2 != 0) {
+                    if (pb_db_find(nm) >= 0) pb_log_name('G', now, nm, 0u, (uint32_t)r1, (uint32_t)r2, 0u);
+                    pb_db_remove(nm);
+                    pb_dq_pop((uint32_t)idx);
+                } else {
+                    int rr = fremove(pb_path_crop);
+                    if (rr == 0) {
+                        pb_log_name('K', now, nm, 0u, 0u, 0u, 0u);
+                        pb_db_remove(nm);
+                        pb_dq_pop((uint32_t)idx);
+                    } else {
+                        uint32_t rt = pb_dq_retry[idx] + 1u;
+                        pb_dq_retry[idx] = rt;
+                        pb_log_name('X', now, nm, rt, (uint32_t)rr, 0u, 0u);
+                        if (rt >= 4u) pb_dq_pop((uint32_t)idx);
+                        else pb_dq_due[idx] = now + 2000u;
+                    }
+                }
+            }
+        }
     }
-    if (idx < 0) return;
-    char nm[13];
-    for (int k = 0; k < 13; k++) nm[k] = pb_dq_nm[idx][k];
-    pb_make_orig(pb_path_orig, pb_orig_folder, nm);
-    pb_make_crop(pb_path_crop, nm);
-    pb_del_next_ms = now + 100u;
-    int r1 = fstat(pb_path_orig, (void *)(uintptr_t)pb_stat_buf);
-    if (r1 == 0) {
-        /* 原图还在：只是普通翻页，不动 CROP */
-        pb_dq_pop((uint32_t)idx);
-        return;
-    }
-    pb_suppress_ac_recrop(nm, fstat);
-    int r2 = fstat(pb_path_crop, (void *)(uintptr_t)pb_stat_buf);
-    if (r2 != 0) {
-        if (pb_db_find(nm) >= 0) pb_log_name('G', now, nm, 0u, (uint32_t)r1, (uint32_t)r2, 0u);
-        pb_db_remove(nm);
-        pb_dq_pop((uint32_t)idx);
-        return;
-    }
-    int rr = fremove(pb_path_crop);
-    if (rr == 0) {
-        pb_log_name('K', now, nm, 0u, 0u, 0u, 0u);
-        pb_db_remove(nm);
-        pb_dq_pop((uint32_t)idx);
-    } else {
-        uint32_t rt = pb_dq_retry[idx] + 1u;
-        pb_dq_retry[idx] = rt;
-        pb_log_name('X', now, nm, rt, (uint32_t)rr, 0u, 0u);
-        if (rt >= 4u) pb_dq_pop((uint32_t)idx);
-        else pb_dq_due[idx] = now + 2000u;
-    }
+    if (pb_dq_n == 0u) pb_reconcile(now, fstat);
 }
 /* 原生三分线控件（ACT_IconGridLine）vtable：viewUnified2 基址固定 0x162a0000。
  * 拍摄界面激活时在 [heap] 里只有一个实例，第一字就是该 vtable 指针。 */
@@ -1681,11 +1728,6 @@ static void push_key_native(volatile struct a7c2_state *s, uint32_t event_id) {
         ((void (*)(uint32_t, void *, uint32_t))FN_EVMGR_PUSH)(mgr, ev, 1u);
     }
     s->pass_key = 0u;
-}
-
-static void push_key_rel_later(volatile struct a7c2_state *s, uint32_t id, uint32_t delay_ms) {
-    s->rel_key = id;
-    s->rel_due_ms = now_ms() + delay_ms;
 }
 
 static void sync_refresh_rows(uint32_t menu) {
@@ -2711,7 +2753,6 @@ static void a7c2_confirm_popup_option(volatile struct a7c2_state *s, uint32_t me
     if (view) {
         *(volatile uint32_t *)(view + 0x16cu) = tgt_item;
         push_key_native(s, KEY_ENTER_PRESS);
-        push_key_rel_later(s, KEY_ENTER_REL, 35u);
     } else {
         ((void (*)(uint32_t))MT_POPUP_CONFIRM)(popup);
     }
@@ -2809,7 +2850,6 @@ static void bk_start(volatile struct a7c2_state *s, uint32_t now)
     /* 立刻回取景界面：倒计时/拍摄过程不挡视野（菜单关闭后 tick 仍在跑）*/
     a7c2_set_visible(s, 0u, 0);
     push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u);
     s->cooldown_until = now + 500u;
 }
 
@@ -2977,17 +3017,6 @@ static void a7c2_tick(void *self) {
         rows = 6u;
         if (row_sel > 6u) { (void)set_selected_index(page_node, 1u); row_sel = 1u; }
     }
-    /* MenuTouchPlus 按原生几何 row=(y-122)/49 自己 setItemSelected，
-       会把我们点中的行改回上一行。触摸后 250ms 内锁回我们自己的行号。 */
-    if (s->visible && tab_sel == 7u && page_sel == 1u && s->enforce_sel &&
-        s->enforce_until && (int32_t)(now - s->enforce_until) < 0 &&
-        row_sel != s->enforce_sel) {
-        if (set_selected_index(page_node, s->enforce_sel) == 1) {
-            sync_refresh_rows(menu);
-            row_sel = s->enforce_sel;
-            s->last_row = 0u;
-        }
-    }
     {
         uint32_t gv = (tab_sel << 24) | (pages << 12) | rows;
         if (gv != s->got_last) {
@@ -3038,10 +3067,6 @@ static void a7c2_tick(void *self) {
 
     /* Keep old menu hidden at GPU level while MenuA7C2 is active */
     a7c2_hide_old_menu(s, menu, 1);
-    if (s->rel_key && (int32_t)(now - s->rel_due_ms) >= 0) {
-        uint32_t rk = s->rel_key; s->rel_key = 0u; s->rel_due_ms = 0u;
-        push_key_native(s, rk);
-    }
 
     /* ---- 1. Hardware D-Pad & Wheel (1:1 Sony A7 IV / A7C II 3-Column Nav) ---- */
     if (s->pending_menu) {
@@ -3051,15 +3076,13 @@ static void a7c2_tick(void *self) {
         s->pending_ok = 0u;
         if (mode == 2u) {
             uint32_t view = find_setting_menu_view(menu);
-            if (view) { push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u); }
+            if (view) push_key_native(s, KEY_MENU_PRESS);
             else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
             s->cooldown_until = now + 140u;
             return;
         }
         a7c2_set_visible(s, 0u, 0);
         push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u);
         s->cooldown_until = now + 200u;
         return;
     }
@@ -3075,8 +3098,7 @@ static void a7c2_tick(void *self) {
         uint32_t popup = menu + 0xfb20u;
         uint32_t view = find_setting_menu_view(menu);
         if (ph < 0) {
-            if (view) { push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u); }
+            if (view) push_key_native(s, KEY_MENU_PRESS);
             else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
             s->cooldown_until = now + 140u;
             return;
@@ -3102,7 +3124,6 @@ static void a7c2_tick(void *self) {
             if (kr == 2) {
                 a7c2_set_visible(s, 0u, 0);
                 push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u);
                 s->cooldown_until = now + 400u;
                 return;
             }
@@ -3147,7 +3168,6 @@ static void a7c2_tick(void *self) {
                 if ((unsigned)nr != row_sel && set_selected_index(page_node, (unsigned)nr) == 1) {
                     sync_refresh_rows(menu);
                     s->last_row = 0u;
-                    row_sel = (unsigned)nr;  /* 关键：让同帧 pending_ok 用新行号 */
                 }
             }
         }
@@ -3162,7 +3182,6 @@ static void a7c2_tick(void *self) {
                 s->last_row = row_sel;
                 s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
                 push_key_native(s, KEY_ENTER_PRESS);
-                push_key_rel_later(s, KEY_ENTER_REL, 35u);
                 if (tab_sel == 7u && page_sel == 1u && s->sc_row && row_sel == s->sc_row) {
                     /* 只对「屏幕校色」这一行：它的面板是原生菜单的子层，
                      * 我们必须立刻收起自己的覆盖层，否则下一次绘制/移动原生菜单会把它顶掉。
@@ -3326,8 +3345,7 @@ static void a7c2_tick(void *self) {
                 uint32_t popup = menu + 0xfb20u;
                 uint32_t view = find_setting_menu_view(menu);
                 if (hit == HIT_BTN_CLASSIC || hit == HIT_BTN_CLOSE || hit < HIT_ROW_BASE) {
-                    if (view) { push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u); }
+                    if (view) push_key_native(s, KEY_MENU_PRESS);
                     else ((void (*)(uint32_t))MT_POPUP_CANCEL)(menu);
                     s->cooldown_until = now + 80u;
                     return;
@@ -3349,7 +3367,6 @@ static void a7c2_tick(void *self) {
                 } else if (hit == HIT_BTN_CLOSE) {
                     a7c2_set_visible(s, 0u, 0);
                     push_key_native(s, KEY_MENU_PRESS);
-        push_key_rel_later(s, KEY_MENU_REL, 45u);
                     s->cooldown_until = now + 120u;
                     return;
                 } else if (hit >= HIT_TAB_BASE && hit < HIT_TAB_BASE + A7C2_MAX_TABS) {
@@ -3459,15 +3476,23 @@ static void a7c2_tick(void *self) {
                         if (r >= rows) { need_redraw = 1; return; }
                     }
                     s->focus_col = 2;
-                    /* 冷启动第一次触摸：直接 set_selected_index 后立刻 ENTER 会被原生按旧行执行。
-                       改为下一帧先走方向键(pending_v)把选中行移到目标，再 ENTER。 */
-                    s->pending_v = (int32_t)(r + 1u) - (int32_t)row_sel;
-                    s->pending_ok = 1u;
-                    s->enforce_sel = r + 1u;
-                    s->enforce_until = now + 250u;
+                    if (r + 1u != row_sel) {
+                        if (set_selected_index(page_node, r + 1u) == 1) sync_refresh_rows(menu);
+                    }
+                    uint32_t btn = menu + 0x9350u + r * 0x1118u;
+                    s->sub_orig_val = ((get_u32_fn)FN_LABEL_GET_RESID)((void *)(btn + 0xb60u));
+                    s->sub_enter_ms = now;
                     s->last_row = r + 1u;
                     s->mv_row = r;
-                    s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);
+                    s->mv_at_ms = (mref_mode() ? (now + 600u) : 0u);   /* 触摸确认后补一次刷 */
+                    s->in_sub = 1; /* Stay visible for 70ms: zero flash if popup! */
+                    push_key_native(s, KEY_ENTER_PRESS);
+                    if (tab_sel == 7u && page_sel == 1u && s->sc_row && (r + 1u) == s->sc_row) {
+                        /* 屏幕校色这一行：让出屏幕，把面板交给它（实测唯一稳定的做法）*/
+                        s->in_sub = 2;
+                        s->sub_resume_ms = 0u;
+                        a7c2_set_visible(s, 0u, 0);
+                    }
                     return;
                 }
             }

@@ -2,7 +2,7 @@
 >
 > 现在的成品方案是「**机身引导（社区 v0.5.0 FW2.03 boot_shell 6 件 + preload）+ SD 卡 FAT32 上放 mod 决定加载谁**」，
 > 冷启动自动生效（取电池重启也在）。菜单是我们的 `MenuA7C2_sfx4.mod`（「A7C II 菜单」，含 插件/对焦包围/超采 三页），
-> 滤镜用我们的 `LookPicker_auto`（自带 18 档 + 我们的浮层位置），快门音用社区 `ShutterSound.mod` + 隐藏的 `SfxCore.mod`（同步内核），屏幕校色用 v2.2.3（2.03 适配，16516 `10b4d215`）。
+> 滤镜用 `LookPicker.mod`（68,796 `e7c3de34…`，双击机身 FN 呼出浮层，自带 18 档 + 我们的浮层位置），快门音用社区 `ShutterSound.mod` + 隐藏的 `SfxCore.mod`（同步内核），屏幕校色用 v2.2.3（2.03 适配，16516 `10b4d215`）。
 > 交付集当前 **18 件**（mods 7 / SOUNDS 5 / ZVC 2 / a7c_boot 4），详见 `artifacts/sd/MANIFEST.sha256`。
 >
 > **AI 安装请直接按 `docs/AI安装指南.md` 执行**（含校验点、故障表、给 AI 的硬规矩）。
