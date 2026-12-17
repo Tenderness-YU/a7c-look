@@ -538,7 +538,7 @@ static int apply_default(void)
         if (n >= 30000u) break;
     }
     (void)sc3(SYS_close, f, 0, 0);
-    if (n < 64u || (n & 63u) != 0u || n > 29440u) return -2;
+    if (n < 32u || (n & 31u) != 0u || n > 29440u) return -2; /* align32 fix: ShutterSound pads to 32-byte frames; 1824B (57*32) is valid */
     {
         uint32_t sha_phys = 0, sha_bytes = 0;
         for (base = 0x04230000u; base < 0x04234000u; base += 4096u) {

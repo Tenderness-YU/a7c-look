@@ -2,7 +2,7 @@
 
 > 目标读者：**AI 助手 / 有手脚的执行者**。按本文顺序执行，每一步都有「校验点」，不通过就停下照「故障处理」走，**不要跳步、不要一次改多处**。
 >
-> 版本：2026-12-17 晚（实机验证：ILCE-7C 一代 · FW 2.03 · `/version.txt` = `39119_08.2026013101`）
+> 版本：2026-12-18（实机验证：ILCE-7C 一代 · FW 2.03 · `/version.txt` = `39119_08.2026013101`）
 
 ---
 
@@ -40,7 +40,7 @@
 | `mods/LookPicker.mod` | **68,796 B** `e7c3de34…`（持久化+触摸修复+off 入口 + **双击 FN 呼出**：拍摄界面双击机身 Fn 键打开滤镜浮层（350ms 判定窗，不弹原生 Fn 菜单）；单击 Fn 仍走原生 Fn 菜单（延迟约 350ms 补发）；浮层可见时按一次 FN/MENU 关闭；左边缘右滑呼出暂留作备用） |
 | `mods/AspectCrop.mod` | 24,336 B `aca8bb8d…`（v21 分支，与原一致，重写确保一致） |
 | `mods/ScreenCal.mod` | 屏幕校色 **v2.2.3（2.03 适配）** 16516 B `10b4d215…`：预设 原厂默认/标准/柔和/通透自然/户外强光 + 亮度轴 |
-| `mods/SfxCore.mod` | **6,160 B** `faf99a43…`（probe1） |
+| `mods/SfxCore.mod` | **6,160 B** `128ba896…`（probe1 + 32 字节帧对齐修复：`/setting/a7c_boot/sfxdef.bin` 允许 32 字节对齐，修复 1824B 等 32 帧音效冷启动回默认） |
 | `mods/ShutterSound.mod` | **13,732 B** `5d1c7eac…`（原版中文面板） |
 | `mods/MenuTouchFull.mod` | **MenuTouchPlus v22 + 守卫** 12,004 B `d6477d74…`（名「触控」；覆盖菜单可见时 `/tmp_bt/mlv2/a7c2_vis` 存在 → 触控 mod 不介入） |
 | `ZVC/a7c_extra_11.bin` | 社区扩展滤镜 |
@@ -204,7 +204,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 1. **插件行序 = 按“名称字节序”排序**（不是加载序！）。
    - 例：现在 6 个：`A7C II 菜单`(0x41) → `屏幕校色`(0xE5…) → `快门音效`(0xE5…) → `滤镜`(0xE6…) → `触控`(0xE8…) → `遮罩选项`(0xE9…)。
    - 我们的菜单里 `A7C2_SC_ROW` 是「屏幕校色」的行号（当前=2）。**任何 mod 改名都会改变行序**，改名后必须重算并重编菜单。
-2. **快门音效的“选择”不持久**：`ShutterSound.mod` 只把档位放内存，`/tmp_bt` 是 tmpfs，每次开机回默认。目前每次开机手动选一下。（改进方向：反汇编 `ShutterSound.mod` 找默认档常量改指向 `ours_shutter`，未做。）
+2. **快门音效冷启动恢复**：`ShutterSound.mod` 只把档位放内存，真正持久化靠 `SfxCore` 在 `sync_sha()` 把 SHA 内容写到机内 `/setting/a7c_boot/sfxdef.bin`；开机 `apply_default()` 再填回未屏蔽的电子快门行（机械 SHA 仍保持原厂，原版面板才能扫描）。注意 `sfxdef.bin` 长度只需 **32 字节帧对齐**（例如 1824B=57×32），不能按 64 字节校验，否则会被拒并回退原厂默认（已修，见 `128ba896…`）。
 3. **`/tmp_bt` 是 tmpfs**；`/tmp`、`/setting`、`/etc` 是 vfat 持久分区（重启不清）。
 4. （已修正）最初曾误把 `MenuTouchFull` 移走（“抢菜单”的担心是错的）→ 导致原生菜单触控/FN 触控丢失。已补回 `MenuTouchFull_auto`（名「触控」），它与 `MenuA7C2` 在旧可用版里共存过，实测正常。
 5. **`/tmp/jiritsu` 是我们的 USB 命令通道**（`cam.sh` 靠它）。**不要整体删它**；清理只管里面我们的暂存文件。
@@ -230,6 +230,7 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 | 2 秒机械快门响**两声** | 8 个电子行全同步了 SHA 样本，关帘行也响 | **已修**（SfxCore probe1，mask 0x3C）：静音 0xB/0xC/0xD/0xE 四行，长曝光只剩开帘一声 |
 | 相机连电脑**读不到卡/无盘符** | Zadig 把 `054C:0D29`/`0336` 从 Windows 原生 USBSTOR 换成 libusb-win32（类显示 `libusb-win32 devices`） | 管理员执行 `pnputil /delete-driver oemXX.inf /uninstall /force`（删所有 `libwdi`/`VID_054C` 包；或 `a7c_fix_usb.bat`）→ 拔插 USB 即恢复盘符；以后要 USB 调机时再用 Zadig 绑回 `libusb-win32` |
 | 面板报「**未找到缓冲**」/ 调不了音效 | SfxCore 开机把 `sfxdef` 写进 SHA 行（v7b/v7d 的“默认记住”尝试）→ 原版 `ShutterSound` 扫不到缓冲（`ss_scan_hits 0`） | **已修**：回退 SfxCore 为 `probe1`（不写 SHA）。重启后电子=上次选、机械=原厂；面板选一次两边跟随 |
+| 冷启动后快门音回默认（电子/静音拍摄也不行） | `sfxdef.bin` 长度只按 32 字节帧对齐（如 1824B），旧 SfxCore 按 64 字节校验直接拒绝，日志无 `def` 后落入 `mute` | **已修**：SfxCore 校验改为 `n & 31 == 0`，产物 6,160 B `128ba896…`；详见 `sfx_plus/shutter_probe.c` 与 `sfx_plus/SfxCore_align32.mod` |
 | 相机不响应 usb / 通道超时 | 可能崩溃重启中 | 等 30 秒重连；**不要**让相机跑重 IO（见 §9） |
 | `USB 模式不对：0x0D29 = 未知模式` | 上一会话刚释放 USB（瞬时） | 等 5 秒重试 / 拔插 USB 线 |
 
@@ -333,3 +334,4 @@ A7C_BOOT_OK mode=plan_a_plus staged=28432
 * 2026-12-17 下午 **修「菜单里滤钮拨 OFF 死机」**：查各版 SMOD 头发现 66884 起的持久化版 on=`0x6041`、off=`0x0`（12-16 构建脚本 pack 只带 `--on lp_life --off 0`），对照 `core.bin` toggle 逻辑（off_off=0 → 不调 off 回调，只 `hooks_revert`+标 disabled）→ 菜单拨 OFF 时 `lp_life(0)`（teardown_ui/reset/strength10=10/zvc_apply_slot(0)/sel=0/magic=0/`lp_off`）完全没执行，浮层与滤镜槽停在半开 → 死机（触控开关同路）。修复：只改 SMOD 头文件偏移 0x3C 的 off 字段 0→`0x6041`（与 on 同，thumb 奇地址），产物 67,540 `c649cee7`（`out/LookPicker_off_life.mod`，`smod.validate_payload` 通过：名「滤镜」flags 0xc on=off=0x6041 hooks=1 bss=49152），写卡 `H:\mods\LookPicker.mod` 并回读校验，旧版备份 `backups/sd_before_lp_off_fix/`。**用户冷启动实测“可以了”**（OFF 回原厂、浮层关闭、不卡；再拨 ON 恢复）。SD 7 mod：MenuA7C2 36,704 `ae2c12b9` / LookPicker 67,540 `c649cee7` / MenuTouchFull 12,004 `d6477d74` / AspectCrop 24,336 `aca8bb8d` / ScreenCal 16,516 `10b4d215` / SfxCore 6,160 `faf99a43` / ShutterSound 13,732 `5d1c7eac`；MANIFEST 18/18 校验通过。
 * 2026-12-17 晚 **修「构图遮罩的裁切图不随相册删原图一起删」**（v21 联动删除加固，MenuA7C2 37,360 `bbbdd605`）：查 12-16 备份 `pb5.log` 确认联动逻辑当天实机能通（`V`=盘符/目录探测成功，`K`=CROP 删除成功）；今天卡被重格后原图是 100MSDCF/DSC0000x.JPG（昨晚还是日期文件夹/LDY 前缀），且卡上 CROP 里只留过一张裁切图；旧逻辑两处短板：① 文件名变化后 150ms 查原图，若相机还没删完 `fstat==0` 就直接当“普通翻页”丢弃队列项、之后不再复查；② 只有“换名/退出回放/静止 6s”才入队，批量删、连删、漏判都删不到。改法（全在 `out/menu_v21_source.c` = `fw202_src/mods/menu_a7c2/menu_a7c2_sfx.c`）：`pb_del_work` 原图还在时不丢，每 250ms 复查最多 24 次（约 6s）；队列空时 `pb_reconcile` 每 500ms 巡检一条 `pb_db` 记录，DCIM 原图不在而 `CROP/` 同名在 → 入队删（新日志 `Z`=巡检入队、`D`=原图裁切图都没了只清记录、`R`=原图还在重试）；`PB_DQ_MAX` 8→16；`pb_name_ok_any` 前缀泛化为任意 3 个大写字母（兼容 LDY 等自定义前缀；文件夹仍探 100..109 的 `NNNMSDCF`）。旧 mod 备份 `backups/sd_before_menu_delretry/`，旧源码 `out/menu_v21_source_ae2c12b9.c`、`backups/menu_src_before_delretry_20261217/`；写卡 `H:\mods\MenuA7C2_sfx4.mod`（回读 `bbbdd605…`，已刷缓存并弹出）；MANIFEST 18/18 通过。**待实机验证**：冷启动 → 遮罩拍一张（确认 CROP 出现裁切图）→ 回放删原图 → 看 CROP 里那张是否跟着消失；若还不行，连相机 USB 读 `/tmp_bt/mods/pb5.log`（看有没有 `V` / `Z` / `K` / `R` / `X`）。
 * 2026-12-17 晚 **滤镜浮层新增「双击 FN 呼出」**（LookPicker 68,796 `e7c3de34`）：FW2.03 `viewUnified2.so` 键表确认 `KEY_TACT_FN`（local `0x7095`）→ base `0x15010100`，press=`0x15010102`、rel=`0x15010101`（原源码常量里叫 `KEY_MENU_SYNTH` 的同一个事件）。hook 在浮层隐藏时：第一次 FN 按下先扣住并吞掉抬起；350ms（`LP_FN_DBL_MS`）内再来一次 FN 按下 → `fn_open_req=1`，由 UI 线程 `lp_tick` 执行 `lp_show(s,1)` 打开滤镜浮层（并置 `touch_ready=1`、`skip_first_menu=0`，不清空浮层状态可直接触摸，浮层里再按 FN/MENU 关闭）；350ms 超时无第二次 → `lp_tick` 用 `op_new(16)+Event(ev,0x15010102,4,1)+lp_orig_event_push`（再补一个 release）把原厂 Fn 事件补发，原厂 Fn 菜单/原功能照常（单击延迟约 350ms）。左边缘右滑呼出**暂时保留**作备用（验证双击可靠后再决定是否去掉）。源码入库 `fw202_src/mods/look_picker/`（`look_picker.c` 等 5 个文件），构建 `python tools/build_lookpicker.py` → 68,796 `e7c3de3405c857374d802653b54e500724533c940f643a586a06717cbba82394`（SMOD 头 on=off=0x6315，flags 0xc，hook `0x065a1894` 原字节 `2de9f04184b0044602af0846`；`smod.validate_payload` 通过，RLC 46 项全在 libObj 区间，新常量 `0x5e08c41`/`0x65a02e9` 已自动入 RLC）；旧版备份 `backups/sd_before_lp_fndbl/LookPicker.mod`、旧源码 `backups/lp_src_before_fndbl_20261217/`；写卡 `H:\mods\LookPicker.mod`（回读 `e7c3de34…`、刷缓存、已弹出）。**用户冷启动实机确认「可用」**（取景界面双击 Fn 直接弹滤镜浮层、不弹原厂 Fn 菜单；单按 Fn 仍出原厂 Fn 菜单；浮层内按 FN/MENU 关闭；左边缘右滑仍可呼出）。这版为当前定稿，左滑备用暂留。
+* 2026-12-18 **修「冷启动后快门音回默认」**：机内 `/setting/a7c_boot/sfxdef.bin` 为 1824B（32 字节帧对齐，57×32），旧 `SfxCore probe1` 的 `apply_default()` 校验 `(n & 63)==0` 直接拒绝（日志无 `def`，随后 `sync_sha` 落 `mute`），所以电子/静音拍摄音效也回原厂；此前 7488B/21120B 恰好 64 对齐所以正常。修复：二进制 0x646 处 `ands.w r0,r6,#63` 改为 `#31`（`n<32` 才拒绝），重算 SMOD FNV，产物 6,160 B `128ba8961dc82aaec43ece41e02b701e1abad60b99eb148d3b6494cac7a60475`；`sfx_plus/shutter_probe.c` 同步改为 `n < 32u || (n & 31u)`，新增 `sfx_plus/SfxCore_align32.mod`，`artifacts/sd/mods/SfxCore.mod` 与 MANIFEST 更新；卡上写回并**用户冷启动实测“可以了”**。
